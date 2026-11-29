@@ -1,0 +1,1273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Scan</title>
+<meta name="theme-color" content="#07050a">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#07050a; --surface:rgba(255,255,255,.05); --surface-2:rgba(255,255,255,.09); --line:rgba(255,255,255,.1);
+    --fg:#f6f0fb; --muted:#a79fb3; --faint:#6f6880; --accent:#ff4d8d; --accent-2:#ff2a3d; --mint:#5cffc1;
+    --grad:linear-gradient(135deg,#ff7ab0 0%,#ff4d8d 45%,#ff2a3d 100%);
+    --ease:cubic-bezier(.2,.8,.2,1);
+    --display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif; --body:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; background:var(--bg); color:var(--fg); font-family:var(--body); overflow:hidden; -webkit-font-smoothing:antialiased; }
+  button { font:inherit; color:inherit; }
+  :focus-visible { outline:2px solid var(--mint); outline-offset:3px; }
+  .screen { position:fixed; inset:0; opacity:0; visibility:hidden; transform:scale(1.02); transition:opacity .5s var(--ease), transform .7s var(--ease), visibility 0s .5s; }
+  .screen.active { opacity:1; visibility:visible; transform:none; transition:opacity .5s var(--ease), transform .7s var(--ease); }
+  canvas.full { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .glass { background:rgba(16,11,22,.7); border:1px solid var(--line); border-radius:20px; backdrop-filter:blur(18px) saturate(140%); -webkit-backdrop-filter:blur(18px) saturate(140%); }
+  .btn { display:inline-flex; align-items:center; gap:8px; border:1px solid var(--line); background:rgba(16,11,22,.55); color:var(--fg); border-radius:999px; padding:9px 15px; font-weight:600; font-size:13.5px; cursor:pointer; transition:background .2s, transform .2s var(--ease); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
+  .btn:hover { background:rgba(40,30,50,.75); }
+  .btn:active { transform:scale(.97); }
+
+  /* ---------- home ---------- */
+  #start { display:grid; place-items:center; }
+  .aurora { position:absolute; inset:-25%; filter:blur(90px); opacity:.55; pointer-events:none; }
+  .aurora i { position:absolute; border-radius:50%; animation:drift 20s ease-in-out infinite alternate; }
+  .aurora i:nth-child(1){ width:46vmax; height:46vmax; left:18%; top:16%; background:radial-gradient(circle,#ff2a6d 0%,transparent 62%); }
+  .aurora i:nth-child(2){ width:40vmax; height:40vmax; right:12%; top:34%; background:radial-gradient(circle,#6b2cff 0%,transparent 62%); animation-duration:26s; }
+  .aurora i:nth-child(3){ width:30vmax; height:30vmax; left:42%; bottom:6%; background:radial-gradient(circle,#ff8a3d 0%,transparent 62%); animation-duration:31s; opacity:.6; }
+  @keyframes drift { to { transform:translate(5vmax,-4vmax) scale(1.12); } }
+  .grain { position:absolute; inset:0; pointer-events:none; opacity:.07; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  .home { position:relative; display:grid; justify-items:center; gap:26px; }
+  #scanBtn { position:relative; width:clamp(170px,22vmin,230px); aspect-ratio:1; border-radius:50%; border:0; cursor:pointer; color:#fff; background:var(--grad);
+    font-family:var(--display); font-size:clamp(17px,2.1vmin,21px); font-weight:600; letter-spacing:.01em; display:grid; place-items:center;
+    box-shadow:0 30px 80px -20px rgba(255,61,120,.75), inset 0 1px 0 rgba(255,255,255,.35); transition:transform .35s var(--ease), box-shadow .35s, opacity .3s; }
+  #scanBtn:hover { transform:scale(1.04); box-shadow:0 36px 100px -20px rgba(255,61,120,.95), inset 0 1px 0 rgba(255,255,255,.35); }
+  #scanBtn:active { transform:scale(.97); }
+  #scanBtn:disabled { opacity:.6; cursor:progress; }
+  #scanBtn::before, #scanBtn::after { content:""; position:absolute; inset:-14px; border-radius:50%; border:1px solid rgba(255,122,176,.45); animation:ripple 2.8s var(--ease) infinite; pointer-events:none; }
+  #scanBtn::after { animation-delay:1.4s; }
+  #scanBtn:disabled::before, #scanBtn:disabled::after { animation:none; opacity:0; }
+  @keyframes ripple { 0% { transform:scale(.92); opacity:0; } 25% { opacity:1; } 100% { transform:scale(1.45); opacity:0; } }
+  #scanBtn span { display:grid; justify-items:center; gap:10px; }
+  #scanBtn svg { width:30px; height:30px; }
+  #loadNote { font-size:13px; color:var(--muted); display:flex; align-items:center; gap:8px; min-height:18px; }
+  #loadNote .spin { width:12px; height:12px; border-radius:50%; border:2px solid var(--faint); border-top-color:transparent; animation:spin .8s linear infinite; }
+  #loadNote .ok { width:7px; height:7px; border-radius:50%; background:var(--mint); box-shadow:0 0 10px var(--mint); }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .foot { position:absolute; bottom:calc(22px + env(safe-area-inset-bottom)); left:0; right:0; text-align:center; font-size:12px; color:var(--faint); letter-spacing:.02em; }
+
+  /* ---------- scan ---------- */
+  #scan { background:#000; }
+  .topbar { position:absolute; top:calc(16px + env(safe-area-inset-top)); left:16px; right:16px; display:flex; justify-content:space-between; align-items:center; gap:10px; z-index:3; }
+  .stepper { display:flex; gap:4px; padding:5px; border-radius:999px; }
+  .stepper span { font-size:13px; font-weight:600; padding:7px 14px; border-radius:999px; color:var(--muted); transition:all .45s var(--ease); white-space:nowrap; }
+  .stepper span.on { background:#fff; color:#120a18; }
+  .stepper span.done { color:var(--mint); }
+  @media (max-width:600px) { .stepper span:not(.on) { display:none; } }
+  #instr { position:absolute; left:50%; bottom:calc(26px + env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(94vw,540px); padding:16px 18px; display:grid; grid-template-columns:auto 1fr auto; gap:6px 16px; align-items:center; z-index:2; }
+  #instr .icon { width:52px; height:52px; border-radius:15px; background:var(--surface-2); display:grid; place-items:center; font-size:28px; }
+  #instr h2 { font-family:var(--display); font-size:clamp(17px,2.3vw,21px); letter-spacing:-.01em; }
+  #instr p { color:var(--muted); font-size:13px; margin-top:3px; line-height:1.4; }
+  #instr .status { grid-column:1 / -1; font-size:12.5px; font-weight:600; color:var(--fg); opacity:.85; padding-top:6px; border-top:1px solid var(--line); margin-top:6px; }
+  #ring { position:relative; width:52px; height:52px; }
+  #ring svg { width:52px; height:52px; transform:rotate(-90deg); }
+  #ring b { position:absolute; inset:0; display:grid; place-items:center; font-family:var(--display); font-size:14px; }
+  #bigCount { position:absolute; inset:0; display:grid; place-items:center; font-family:var(--display); font-weight:700; font-size:min(36vh,280px); color:#fff; text-shadow:0 10px 60px rgba(0,0,0,.5); pointer-events:none; opacity:0; }
+  #bigCount.pop { animation:countPop .95s var(--ease); }
+  @keyframes countPop { 0% { opacity:0; transform:scale(1.4); } 20% { opacity:1; } 100% { opacity:0; transform:scale(.9); } }
+  #flash { position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:50; }
+  #flash.go { animation:flash .55s ease-out; }
+  @keyframes flash { 0% { opacity:.9; } 100% { opacity:0; } }
+  #building { position:absolute; inset:0; display:grid; place-items:center; background:rgba(7,5,10,.94); z-index:4; opacity:0; visibility:hidden; transition:opacity .4s, visibility 0s .4s; }
+  #building.on { opacity:1; visibility:visible; transition:opacity .4s; }
+  #building .box { display:grid; gap:18px; justify-items:center; }
+  #building .orb { width:64px; height:64px; border-radius:50%; background:var(--grad); animation:breathe 1.6s ease-in-out infinite; box-shadow:0 0 60px rgba(255,61,120,.6); }
+  @keyframes breathe { 50% { transform:scale(.82); opacity:.75; } }
+  #building p { color:var(--muted); font-size:14px; }
+  #building .bar { width:min(60vw,260px); height:4px; border-radius:2px; background:rgba(255,255,255,.1); overflow:hidden; }
+  #building .bar i { display:block; height:100%; width:0; background:var(--grad); transition:width .35s var(--ease); }
+
+  /* ---------- show ---------- */
+  #show { background:#000; }
+  #show.idle { cursor:none; }
+  #toolbar { position:absolute; left:50%; bottom:calc(20px + env(safe-area-inset-bottom)); transform:translateX(-50%); display:flex; align-items:center; gap:2px; padding:6px; z-index:3; transition:opacity .5s var(--ease), transform .5s var(--ease); }
+  #toolbar.hide { opacity:0; transform:translate(-50%, 14px); pointer-events:none; }
+  .tb { width:44px; height:44px; border-radius:14px; border:0; background:transparent; display:grid; place-items:center; cursor:pointer; color:var(--fg); transition:background .2s; position:relative; }
+  .tb:hover { background:var(--surface-2); }
+  .tb svg { width:20px; height:20px; }
+  .tb.rec.on { background:var(--accent-2); }
+  .tb .tip { position:absolute; bottom:54px; left:50%; transform:translateX(-50%) translateY(4px); font-size:12px; font-weight:600; white-space:nowrap; background:#fff; color:#120a18; padding:5px 9px; border-radius:8px; opacity:0; pointer-events:none; transition:all .2s var(--ease); }
+  .tb:hover .tip { opacity:1; transform:translateX(-50%); }
+  .sep { width:1px; height:24px; margin:0 6px; background:var(--line); }
+  #recTime { display:none; padding:0 8px; font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; }
+  #recTime.on { display:block; }
+  #settings { position:absolute; left:50%; bottom:calc(84px + env(safe-area-inset-bottom)); transform:translateX(-50%) translateY(8px); width:min(330px,92vw); padding:18px; display:flex; flex-direction:column; gap:14px; z-index:4; font-size:14px; opacity:0; visibility:hidden; transition:all .3s var(--ease); }
+  #settings.open { opacity:1; visibility:visible; transform:translateX(-50%); }
+  #settings label { display:flex; justify-content:space-between; align-items:center; gap:12px; color:var(--muted); }
+  #settings input[type=range] { flex:1; max-width:150px; accent-color:var(--accent); }
+  #settings .hint { color:var(--faint); font-size:12px; line-height:1.45; }
+  .seg { display:flex; padding:3px; border-radius:12px; background:var(--surface-2); }
+  .seg button { flex:1; border:0; background:transparent; padding:7px 10px; border-radius:9px; cursor:pointer; color:var(--muted); font-weight:600; font-size:13px; transition:all .2s; }
+  .seg button.on { background:#fff; color:#120a18; }
+  #tapPlay { position:absolute; inset:0; display:none; place-items:center; background:rgba(0,0,0,.5); z-index:5; }
+  #tapPlay.on { display:grid; }
+  #secret { position:fixed; top:0; left:0; width:84px; height:84px; z-index:70; -webkit-user-select:none; user-select:none; touch-action:manipulation; }
+  #vault { background:var(--bg); overflow:auto; }
+  .lock { min-height:100%; display:grid; place-items:center; padding:24px; }
+  .lock form { width:min(360px,100%); padding:26px; display:grid; gap:14px; text-align:center; }
+  .lock h2 { font-family:var(--display); font-size:22px; }
+  .lock input { font:inherit; font-size:17px; color:var(--fg); background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:13px 14px; text-align:center; letter-spacing:.2em; }
+  .lock input.bad { animation:shake .35s; border-color:var(--accent-2); }
+  @keyframes shake { 25% { transform:translateX(-8px); } 75% { transform:translateX(8px); } }
+  .lock .row { display:flex; gap:10px; justify-content:center; }
+  .btn.solid { background:#fff; color:#120a18; border-color:#fff; }
+  #gallery { padding:calc(18px + env(safe-area-inset-top)) clamp(14px,4vw,40px) 40px; display:none; }
+  #gallery.on { display:block; }
+  #gallery header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:20px; position:sticky; top:0; padding:10px 0; background:linear-gradient(var(--bg) 70%, transparent); z-index:2; }
+  #gallery h2 { font-family:var(--display); font-size:clamp(20px,3vw,28px); }
+  #gallery h2 span { color:var(--faint); font-weight:500; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(240px,44vw),1fr)); gap:12px; }
+  .card { border-radius:16px; overflow:hidden; background:var(--surface); border:1px solid var(--line); }
+  .card img { width:100%; aspect-ratio:3/4; object-fit:cover; display:block; cursor:zoom-in; background:#1a1220; }
+  .card .meta { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 8px; padding:10px 12px; font-size:12.5px; color:var(--muted); }
+  .card .meta > span:last-child { display:flex; gap:2px; margin-left:-6px; }
+  .card .meta button { border:0; background:transparent; color:var(--muted); cursor:pointer; padding:4px 6px; border-radius:8px; font-size:13px; }
+  .card .meta button:hover { background:var(--surface-2); color:var(--fg); }
+  .empty { color:var(--faint); text-align:center; padding:80px 20px; }
+  #viewer { position:fixed; inset:0; z-index:80; background:rgba(0,0,0,.92); display:none; place-items:center; padding:20px; cursor:zoom-out; }
+  #viewer.on { display:grid; }
+  #viewer img { max-width:100%; max-height:100%; border-radius:12px; }
+  #toast { position:fixed; top:calc(18px + env(safe-area-inset-top)); left:50%; transform:translate(-50%,-10px); padding:11px 16px; font-size:13.5px; font-weight:500; z-index:60; opacity:0; transition:all .35s var(--ease); pointer-events:none; max-width:90vw; text-align:center; }
+  #toast.on { opacity:1; transform:translate(-50%,0); }
+  input[type=file] { display:none; }
+  @media (prefers-reduced-motion: reduce) { .aurora i, #scanBtn::before, #scanBtn::after { animation:none; } }
+</style>
+</head>
+<body>
+
+<section id="start" class="screen active" aria-label="Home">
+  <div class="aurora"><i></i><i></i><i></i></div><div class="grain"></div>
+  <div class="home">
+    <button id="scanBtn" disabled aria-label="Start scan"><span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="11" r="2.6"/><path d="M8 16.5c1-1.6 2.4-2.3 4-2.3s3 .7 4 2.3"/></svg>
+      Start scan</span></button>
+    <div id="loadNote"><span class="spin"></span>Preparing</div>
+  </div>
+  <div class="foot">Camera required · Scans are processed on this device</div>
+</section>
+
+<section id="scan" class="screen" aria-label="Scan">
+  <canvas id="scanCanvas" class="full"></canvas>
+  <div class="topbar">
+    <button class="btn" id="cancelScan">✕ Cancel</button>
+    <div class="stepper glass" id="stepper"><span>Face</span><span>Hands</span><span>Fists</span></div>
+    <button class="btn" id="flipCam">⟲ Camera</button>
+  </div>
+  <div id="instr" class="glass">
+    <div class="icon" id="instrIcon">🙂</div>
+    <div><h2 id="instrTitle">Look at the camera</h2><p id="instrSub">Hands down, mouth closed, hold still.</p></div>
+    <div id="ring"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="22" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="4.5"/><circle id="ringArc" cx="26" cy="26" r="22" fill="none" stroke="#5cffc1" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="138.2" stroke-dashoffset="138.2"/></svg><b id="ringPct">0%</b></div>
+    <div class="status" id="scanStatus">Getting ready…</div>
+  </div>
+  <div id="bigCount"></div>
+  <div id="building"><div class="box"><div class="orb"></div><p id="buildMsg">Processing</p><div class="bar"><i id="buildBar"></i></div></div></div>
+</section>
+
+<section id="show" class="screen" aria-label="Show">
+  <canvas id="stage" class="full"></canvas>
+  <div id="tapPlay"><button class="btn" id="tapPlayBtn" style="font-size:16px;padding:14px 22px">▶ Play</button></div>
+</section>
+
+<section id="vault" class="screen" aria-label="Private">
+  <div class="lock" id="lock"><form class="glass" id="lockForm" autocomplete="off">
+    <h2>Password</h2>
+    <input type="password" id="pw" autocomplete="new-password" autocapitalize="off" spellcheck="false" aria-label="Password">
+    <div class="row"><button type="button" class="btn" id="lockBack">Back</button><button type="submit" class="btn solid">Unlock</button></div>
+  </form></div>
+  <div id="gallery">
+    <header><h2>Scans <span id="scanCount"></span></h2><button class="btn" id="galleryBack">Close</button></header>
+    <div class="grid" id="grid"></div>
+  </div>
+</section>
+<div id="viewer"><img alt=""></div>
+<div id="secret" aria-hidden="true"></div>
+<div id="flash"></div>
+<div id="toast" class="glass"></div>
+<video id="cam" playsinline muted autoplay style="display:none"></video>
+<audio id="song" preload="auto" loop></audio>
+
+<script type="module">
+/* =====================================================================
+   On-device face + hand scan → rigged, singing, dancing puppet.
+   MediaPipe Tasks (vision) · Web Audio · Canvas 2D · WebGL
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+const lerp = (a,b,t) => a + (b-a)*t;
+const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
+const mid = (a,b) => ({ x:(a.x+b.x)/2, y:(a.y+b.y)/2 });
+const smooth = (a,b,x) => { const t = clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); };
+const easeInOut = t => t<.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2,3)/2;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const mkCanvas = (w,h) => { const c = document.createElement('canvas'); c.width = Math.max(1,Math.round(w)); c.height = Math.max(1,Math.round(h)); return c; };
+function toast(msg, ms=3000){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('on'), ms); }
+function showScreen(n){ ['start','scan','show','vault'].forEach(s => $('#'+s).classList.toggle('active', s===n)); }
+function fitCanvas(c, maxPx = 3.2e6){
+  const cw = c.clientWidth || innerWidth, ch = c.clientHeight || innerHeight;
+  const dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(maxPx/(cw*ch)));
+  const W = Math.round(cw*dpr), H = Math.round(ch*dpr);
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  return dpr;
+}
+const Mx = {
+  mul:(m,n)=>[m[0]*n[0]+m[2]*n[1], m[1]*n[0]+m[3]*n[1], m[0]*n[2]+m[2]*n[3], m[1]*n[2]+m[3]*n[3], m[0]*n[4]+m[2]*n[5]+m[4], m[1]*n[4]+m[3]*n[5]+m[5]],
+  tr:(x,y)=>[1,0,0,1,x,y], sc:(x,y)=>[x,0,0,y,0,0], rot:a=>{ const c=Math.cos(a), s=Math.sin(a); return [c,s,-s,c,0,0]; },
+  chain:(...ms)=>ms.reduce((a,b)=>Mx.mul(a,b)),
+  ap:(m,x,y)=>[m[0]*x + m[2]*y + m[4], m[1]*x + m[3]*y + m[5]],
+};
+
+/* ---------------- heart sprites ---------------- */
+function heartPath(c, x, y, s){
+  c.beginPath(); c.moveTo(x, y + s*0.3);
+  c.bezierCurveTo(x, y, x - s*0.5, y, x - s*0.5, y + s*0.3); c.bezierCurveTo(x - s*0.5, y + s*0.6, x, y + s*0.75, x, y + s);
+  c.bezierCurveTo(x, y + s*0.75, x + s*0.5, y + s*0.6, x + s*0.5, y + s*0.3); c.bezierCurveTo(x + s*0.5, y, x, y, x, y + s*0.3); c.closePath();
+}
+function makeHeart(c1, c2, glow){
+  const S = 256, c = mkCanvas(S, S), x = c.getContext('2d');
+  x.shadowColor = glow; x.shadowBlur = 26;
+  const g = x.createLinearGradient(0, 40, 0, 220); g.addColorStop(0, c1); g.addColorStop(1, c2);
+  x.fillStyle = g; heartPath(x, S/2, 48, 170); x.fill();
+  x.shadowBlur = 0; x.globalAlpha = .5; x.fillStyle = '#fff'; x.beginPath(); x.ellipse(S/2 - 42, 92, 20, 12, -0.6, 0, Math.PI*2); x.fill();
+  return c;
+}
+const HEARTS = [makeHeart('#ff9cc6','#ff3d8f','rgba(255,61,143,.8)'), makeHeart('#ffc2dc','#ff6fa8','rgba(255,111,168,.7)'), makeHeart('#ff7aa8','#e8175d','rgba(232,23,93,.8)')];
+
+/* ---------------- vision models ---------------- */
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODELS = 'https://storage.googleapis.com/mediapipe-models';
+let vision = null, visionState = 'loading';
+(async () => {
+  try {
+    const { FilesetResolver, FaceDetector, FaceLandmarker, HandLandmarker, ImageSegmenter } = await import(MP + '/vision_bundle.mjs');
+    const fs = await FilesetResolver.forVisionTasks(MP + '/wasm');
+    const make = async (Cls, opts) => {
+      try { return await Cls.createFromOptions(fs, { ...opts, baseOptions:{ ...opts.baseOptions, delegate:'GPU' } }); }
+      catch { return await Cls.createFromOptions(fs, { ...opts, baseOptions:{ ...opts.baseOptions, delegate:'CPU' } }); }
+    };
+    const [faceDetector, faceLandmarker, handLandmarker, segmenter] = await Promise.all([
+      make(FaceDetector,   { baseOptions:{ modelAssetPath:`${MODELS}/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite` }, runningMode:'VIDEO', minDetectionConfidence:0.5 }),
+      make(FaceLandmarker, { baseOptions:{ modelAssetPath:`${MODELS}/face_landmarker/face_landmarker/float16/1/face_landmarker.task` }, runningMode:'IMAGE', numFaces:1 }),
+      make(HandLandmarker, { baseOptions:{ modelAssetPath:`${MODELS}/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task` }, runningMode:'VIDEO', numHands:2, minHandDetectionConfidence:0.4 }),
+      make(ImageSegmenter, { baseOptions:{ modelAssetPath:`${MODELS}/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite` }, runningMode:'IMAGE', outputConfidenceMasks:true, outputCategoryMask:false }),
+    ]);
+    vision = { faceDetector, faceLandmarker, handLandmarker, segmenter }; visionState = 'ready';
+    $('#loadNote').innerHTML = '<span class="ok"></span>Ready';
+  } catch (e) {
+    console.warn('Models failed to load', e); visionState = 'failed';
+    $('#loadNote').textContent = 'Needs an internet connection the first time';
+  }
+  $('#scanBtn').disabled = false;
+})();
+let lastTs = 0;
+const nextTs = () => (lastTs = Math.max(lastTs + 1, performance.now()));
+
+/* ---------------- audio ---------------- */
+const songEl = $('#song');
+let actx = null, master = null, recDest = null, analyser = null, freq = null, noiseBuf = null;
+let songReady = false, musicMode = 'synth', synthT0 = 0, synthTimer = null, nextStep = 0, stepIdx = 0;
+let bpm = 98, beatOffset = 0, paused = false;
+songEl.addEventListener('canplay', () => { songReady = true; });
+songEl.addEventListener('error', () => { songReady = false; });
+songEl.src = 'song.mp3';
+function initAudio(){
+  if (actx) { actx.resume(); return; }
+  actx = new (window.AudioContext || window.webkitAudioContext)();
+  master = actx.createGain(); master.gain.value = 0.9; master.connect(actx.destination);
+  recDest = actx.createMediaStreamDestination(); master.connect(recDest);
+  analyser = actx.createAnalyser(); analyser.fftSize = 1024; analyser.smoothingTimeConstant = 0.15; master.connect(analyser);
+  freq = new Uint8Array(analyser.frequencyBinCount);
+  try { actx.createMediaElementSource(songEl).connect(master); } catch(e) { console.warn(e); }
+  noiseBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+  const d = noiseBuf.getChannelData(0); for (let i=0;i<d.length;i++) d[i] = Math.random()*2-1;
+  songEl.muted = true; songEl.play().then(()=>{ songEl.pause(); songEl.muted = false; }).catch(()=>{ songEl.muted = false; });
+}
+const midi = n => 440 * Math.pow(2, (n-69)/12);
+const MEL = [[69,72,76,81,80,76,72,71],[69,72,76,77,76,74,72,71],[65,69,72,77,76,72,69,68],[69,71,72,74,76,null,76,null]];
+const BASS = [45,45,41,40];
+function tone(f, t, dur, type, vol){ const o = actx.createOscillator(), g = actx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t+0.006); g.gain.exponentialRampToValueAtTime(0.0001, t+dur); o.connect(g).connect(master); o.start(t); o.stop(t+dur+0.05); }
+function noise(t, dur, f, q, vol, type='highpass'){ const s = actx.createBufferSource(); s.buffer = noiseBuf; const fl = actx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = actx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t+dur); s.connect(fl).connect(g).connect(master); s.start(t); s.stop(t+dur+0.02); }
+function kick(t){ const o = actx.createOscillator(), g = actx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(40, t+0.14); g.gain.setValueAtTime(1, t); g.gain.exponentialRampToValueAtTime(0.0001, t+0.3); o.connect(g).connect(master); o.start(t); o.stop(t+0.32); }
+function playStep(i, t){
+  const s = i % 16, bar = Math.floor(i/16) % 4;
+  if (s % 4 === 0 || s === 10) kick(t);
+  if (s === 4 || s === 12) noise(t, 0.18, 1600, 0.8, 0.5, 'bandpass');
+  if (s % 4 === 2) noise(t, 0.05, 7000, 0.5, 0.18);
+  if (s % 2 === 0) { const n = MEL[bar][s/2]; if (n) { tone(midi(n), t, 0.55, 'triangle', 0.16); tone(midi(n+12), t, 0.35, 'sine', 0.05); } }
+  if (s === 0 || s === 8) tone(midi(BASS[bar]), t, 0.45, 'sawtooth', 0.07);
+}
+function startSynth(){ stopSynth(); synthT0 = actx.currentTime + 0.06; nextStep = synthT0; stepIdx = 0; const sched = () => { const sp = 60/bpm/4; while (nextStep < actx.currentTime + 0.12) { playStep(stepIdx, nextStep); nextStep += sp; stepIdx++; } }; sched(); synthTimer = setInterval(sched, 25); }
+function stopSynth(){ if (synthTimer) clearInterval(synthTimer); synthTimer = null; }
+function startMusic(){
+  initAudio(); actx.resume(); setPaused(false);
+  if (songReady) { stopSynth(); musicMode = 'song'; songEl.currentTime = 0; songEl.play().then(()=>$('#tapPlay').classList.remove('on')).catch(()=>$('#tapPlay').classList.add('on')); }
+  else { songEl.pause(); musicMode = 'synth'; beatOffset = 0; startSynth(); }
+}
+function stopMusic(){ stopSynth(); songEl.pause(); }
+function musicTime(){ if (!actx) return performance.now()/1000; return musicMode === 'song' ? songEl.currentTime : actx.currentTime - synthT0; }
+const PLAY_SVG = '<path d="M7 4.5v15l13-7.5z"/>', PAUSE_SVG = '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>';
+function setPaused(p){ paused = p; }
+function togglePause(){ setPaused(!paused); if (musicMode === 'song') paused ? songEl.pause() : songEl.play(); paused ? actx.suspend() : actx.resume(); }
+function beep(f, dur=0.09, vol=0.1){ if (!actx) return; tone(f, actx.currentTime, dur, 'sine', vol); }
+
+// singing level (auto-levelled vocal band energy) → jaw
+let vPeak = 1, vFloor = 255, vPrev = 0;
+function vocalLevel(){
+  if (!analyser || paused) return 0;
+  analyser.getByteFrequencyData(freq);
+  const hz = actx.sampleRate / analyser.fftSize, a = Math.round(250/hz), b = Math.round(3200/hz);
+  let e = 0; for (let i = a; i < b; i++) e += freq[i]; e /= (b - a);
+  vPeak = Math.max(vPeak*0.995, e, 1); vFloor = e < vFloor ? e : vFloor + (e - vFloor)*0.01;
+  const level = (e - vFloor) / Math.max(6, vPeak - vFloor);
+  const onset = Math.max(0, e - vPrev)/Math.max(4, vPeak - vFloor); vPrev = lerp(vPrev, e, 0.5);   // new syllable = sudden rise
+  return clamp(level*1.6 - 0.08 + onset*2.5, 0, 1);
+}
+
+/* ---------------- camera ---------------- */
+const video = $('#cam');
+let stream = null, facing = 'user', mirror = true;
+async function startCamera(){
+  stopCamera();
+  stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:{ ideal:facing }, width:{ ideal:2560 }, height:{ ideal:1440 } } });
+  video.srcObject = stream; await video.play();
+  const st = stream.getVideoTracks()[0].getSettings();
+  mirror = st.facingMode ? st.facingMode === 'user' : facing === 'user';
+}
+function stopCamera(){ if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; }
+function cameraError(){
+  showScreen('start');
+  const secure = location.protocol === 'https:' || ['localhost','127.0.0.1'].includes(location.hostname);
+  toast(secure ? 'Camera access is blocked. Click the camera icon in the address bar, choose Allow, and try again.' : 'The camera only works over https:// or on localhost.', 6000);
+}
+function drawCamera(c, cv){
+  const W = cv.width, H = cv.height, vw = video.videoWidth, vh = video.videoHeight;
+  c.fillStyle = '#000'; c.fillRect(0,0,W,H);
+  if (!vw) return null;
+  const sc = Math.max(W/vw, H/vh), dx = (W - vw*sc)/2, dy = (H - vh*sc)/2;
+  c.save(); if (mirror) { c.translate(W,0); c.scale(-1,1); } c.drawImage(video, dx, dy, vw*sc, vh*sc); c.restore();
+  return { sc, dx, dy, vw, vh, toScreen:(x,y) => { let sx = dx + x*sc; if (mirror) sx = W - sx; return [sx, dy + y*sc]; } };
+}
+function grabFrame(into){
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const c = into && into.width === vw && into.height === vh ? into : mkCanvas(vw, vh), x = c.getContext('2d', { willReadFrequently:true });
+  x.setTransform(1,0,0,1,0,0); if (mirror) { x.translate(vw,0); x.scale(-1,1); } x.drawImage(video, 0, 0); x.setTransform(1,0,0,1,0,0);
+  return c;
+}
+const sharpC = mkCanvas(240, 135), sharpX = sharpC.getContext('2d', { willReadFrequently:true });
+function sharpness(){
+  const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return 0;
+  const w = 240, h = Math.round(240*vh/vw); if (sharpC.height !== h) sharpC.height = h;
+  sharpX.drawImage(video, 0, 0, w, h);
+  const d = sharpX.getImageData(0, 0, w, h).data, g = new Float32Array(w*h);
+  for (let i = 0; i < w*h; i++) g[i] = d[i*4]*0.3 + d[i*4+1]*0.59 + d[i*4+2]*0.11;
+  let s = 0, s2 = 0, n = 0;
+  for (let y = 1; y < h-1; y++) for (let x = 1; x < w-1; x++) { const i = y*w+x, l = 4*g[i] - g[i-1] - g[i+1] - g[i-w] - g[i+w]; s += l; s2 += l*l; n++; }
+  return s2/n - (s/n)**2;
+}
+const CH = [[1,2,3,4],[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]];
+const HAND_LINKS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+function drawHandSkeletons(c, hands, map, dpr, ok){
+  const col = ok ? '#5cffc1' : '#ffffff';
+  c.save(); c.strokeStyle = c.fillStyle = col; c.lineWidth = 2.5*dpr; c.lineCap = 'round'; c.globalAlpha = .9;
+  for (const lm of hands) {
+    const p = lm.map(q => map.toScreen(q.x*map.vw, q.y*map.vh));
+    for (const [a,b] of HAND_LINKS) { c.beginPath(); c.moveTo(...p[a]); c.lineTo(...p[b]); c.stroke(); }
+    for (const q of p) { c.beginPath(); c.arc(q[0], q[1], 3.5*dpr, 0, Math.PI*2); c.fill(); }
+  }
+  c.restore();
+}
+function straightness(lm){ let s = 0; for (let f = 1; f < 5; f++) { const c = CH[f]; s += dist(lm[c[0]], lm[c[3]]) / (dist(lm[c[0]],lm[c[1]]) + dist(lm[c[1]],lm[c[2]]) + dist(lm[c[2]],lm[c[3]])); } return s/4; }
+
+/* ---------------- scan: face → fronts of hands → backs ---------------- */
+const STEPS = [
+  { id:'face',  icon:'🙂', title:'Look at the camera',           sub:'Hands down, mouth closed, hold still.' },
+  { id:'front', icon:'🖐️', title:'Show the front of both hands', sub:'Palms to the camera, fingers spread, close to the camera.' },
+  { id:'fist',  icon:'✊', title:'Now make two fists',           sub:'Both fists up in front of you, close to the camera.' },
+];
+const scanCanvas = $('#scanCanvas'), sctx = scanCanvas.getContext('2d');
+const FACE_SECS = 6;
+let scanning = false, step = 0, stepT0 = 0, progress = 0, best = null, prevFace = null, lastSnap = 0, lastFrameT = 0, smoothBox = null, lastCount = 0;
+let shots = {}, puppet = null;
+
+async function beginScan(){
+  blinkShot = null; openEar = 0;
+  try { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI:'hide' }).catch(()=>{}); } catch {}
+  initAudio(); stopMusic(); showing = false;
+  showScreen('scan'); $('#building').classList.remove('on');
+  shots = {}; puppet = null; step = 0; resetStep();
+  try { await startCamera(); } catch { return cameraError(); }
+  scanning = true; lastFrameT = performance.now(); stepT0 = performance.now(); requestAnimationFrame(scanTick);
+}
+function goHome(){
+  scanning = false; showing = false; stopCamera(); stopMusic();
+  if (document.fullscreenElement) document.exitFullscreen();
+  showScreen('start');
+}
+let blinkShot = null, openEar = 0, lastEarT = 0;
+const EAR = L => (dist(L[159], L[145])/dist(L[33], L[133]) + dist(L[386], L[374])/dist(L[263], L[362]))/2;
+function resetStep(){
+  progress = 0; best = null; prevFace = null; smoothBox = null; lastCount = 0; stepT0 = performance.now();
+  const S = STEPS[step];
+  $('#instrIcon').textContent = S.icon; $('#instrTitle').textContent = S.title; $('#instrSub').textContent = S.sub;
+  [...$('#stepper').children].forEach((el, i) => { el.classList.toggle('on', i === step); el.classList.toggle('done', i < step); });
+  setRing(0);
+}
+function setRing(p){ $('#ringArc').style.strokeDashoffset = 138.2*(1 - clamp(p,0,1)); $('#ringPct').textContent = Math.round(clamp(p,0,1)*100) + '%'; }
+function pickFace(dets){ let b = null; for (const d of dets) if (!b || d.boundingBox.width > b.boundingBox.width) b = d; if (!b) return null; const bb = b.boundingBox; return { x:bb.originX, y:bb.originY, w:bb.width, h:bb.height, score:(b.categories&&b.categories[0]?b.categories[0].score:0.8) }; }
+function flash(){ const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); if (actx) noise(actx.currentTime, 0.1, 3000, 0.7, 0.3, 'bandpass'); }
+function bigCount(n){ const b = $('#bigCount'); b.textContent = n; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+
+function scanTick(now){
+  if (!scanning) return;
+  const dt = Math.min(0.1, (now - lastFrameT)/1000); lastFrameT = now;
+  const dpr = fitCanvas(scanCanvas), W = scanCanvas.width, H = scanCanvas.height;
+  const map = drawCamera(sctx, scanCanvas);
+  if (!map) { requestAnimationFrame(scanTick); return; }
+  const t = (now - stepT0)/1000, S = STEPS[step];
+  let status = '';
+  if (S.id === 'face') {
+    let face = null, ok = false;
+    if (visionState === 'ready') { try { face = pickFace(vision.faceDetector.detectForVideo(video, nextTs()).detections); } catch {} }
+    else if (visionState === 'failed') face = { x:map.vw*0.35, y:map.vh*0.25, w:map.vw*0.3, h:map.vw*0.3, score:0.8 };
+    if (t < 0.8) status = 'Getting ready…';
+    else if (!face) status = 'Looking for a face…';
+    else if (face.w / map.vw < 0.1) status = 'Move a little closer';
+    else { ok = true; status = ['Mapping the face…','Finding the eyes…','Measuring the jaw…','Hold still…','Almost there…'][Math.min(4, Math.floor(progress*5))]; }
+    if (ok && now - lastSnap > 200) {
+      lastSnap = now;
+      const move = prevFace ? Math.hypot(face.x - prevFace.x, face.y - prevFace.y) / face.w : 1;
+      const score = face.score * clamp(1 - move*8, 0.05, 1) * (0.3 + sharpness()/400) * (progress > 0.15 ? 1 : 0.5);
+      if (!best || score > best.score) best = { canvas:grabFrame(best && best.canvas), score };
+    }
+    if (face) prevFace = face;
+    // quietly catch a real blink while they hold still (used later for the blink animation)
+    if (false && ok && visionState === 'ready' && now - lastEarT > 140) {   // blinking disabled
+      lastEarT = now;
+      try {
+        const r = vision.faceLandmarker.detect(video), L0 = r.faceLandmarks && r.faceLandmarks[0];
+        if (L0) {
+          const ear = EAR(L0.map(q => ({ x:q.x*map.vw, y:q.y*map.vh })));
+          openEar = openEar ? (ear > openEar ? lerp(openEar, ear, 0.3) : lerp(openEar, ear, 0.02)) : ear;
+          if (ear < openEar*0.5 && (!blinkShot || ear < blinkShot.ear)) blinkShot = { canvas:grabFrame(blinkShot && blinkShot.canvas), ear };
+        }
+      } catch {}
+    }
+    progress = ok ? progress + dt/FACE_SECS : Math.max(0, progress - dt*0.2);
+    drawFaceOverlay(W, H, face, map, now, dpr, ok);
+    setRing(progress);
+    if (progress >= 1 && best) { flash(); shots.face = best.canvas; shots.blink = blinkShot ? blinkShot.canvas : null; step = 1; resetStep(); }
+  } else {
+    let hands = [];
+    if (visionState === 'ready') { try { hands = vision.handLandmarker.detectForVideo(video, nextTs()).landmarks || []; } catch {} }
+    const COUNT0 = 1.6, SHOOT0 = COUNT0 + 3, MIN_END = SHOOT0 + 1.2, MAX_END = SHOOT0 + 7;
+    const handSize = hands.length ? Math.min(...hands.map(h => Math.hypot((h[5].x-h[17].x)*map.vw, (h[5].y-h[17].y)*map.vh))) / Math.min(map.vw, map.vh) : 0;
+    const fistLike = h => [8,12,16,20].reduce((a,t) => a + Math.hypot(h[t].x-h[0].x, h[t].y-h[0].y), 0)/4 / Math.hypot(h[9].x-h[0].x, h[9].y-h[0].y) < 1.35;
+    const shapeOk = S.id !== 'fist' || hands.every(fistLike);
+    const close = handSize > 0.085, good = hands.length === 2 && close && shapeOk;
+    drawHandSkeletons(sctx, hands, map, dpr, good);
+    if (t < COUNT0) status = 'Get ready…';
+    else if (t < SHOOT0) {
+      const n = 3 - Math.floor(t - COUNT0);
+      if (n !== lastCount) { lastCount = n; bigCount(n); beep(660); }
+      status = good ? 'Hold that…' : hands.length === 1 ? 'Both hands, please' : hands.length === 2 && !shapeOk ? 'Close your hands into fists' : hands.length === 2 ? 'Bring your hands closer to the camera' : 'Hands up where the camera can see them';
+    } else {
+      if (lastCount !== 0) { lastCount = 0; beep(1320, 0.15); }
+      status = good ? 'Hold it…' : hands.length === 2 && !shapeOk ? 'Close your hands into fists' : hands.length === 2 ? 'Bring your hands closer to the camera' : S.id === 'fist' ? 'Show both fists' : 'Show both hands, fingers spread';
+      if (hands.length && now - lastSnap > 90) {
+        lastSnap = now;
+        const st = S.id === 'fist' ? 1 : hands.reduce((a,h) => a + straightness(h), 0) / hands.length;
+        const score = (0.3 + sharpness()/400) * (good ? 1 : 0.4) * st * Math.min(1, handSize/0.12);
+        if (!best || score > best.score) best = { canvas:grabFrame(best && best.canvas), score, n:good ? 2 : 1 };
+      }
+      if ((t >= MIN_END && best && best.n === 2) || t >= MAX_END) {
+        flash(); shots[S.id] = best ? best.canvas : null;
+        if (step < STEPS.length - 1) { step++; resetStep(); } else { finishScan(); return; }
+      }
+    }
+    setRing(t < SHOOT0 ? 0 : clamp((t - SHOOT0)/1.2, 0, 1));
+  }
+  $('#scanStatus').textContent = status;
+  requestAnimationFrame(scanTick);
+}
+function drawFaceOverlay(W, H, face, map, now, dpr, ok){
+  const c = sctx, ox = W/2, oy = H*0.42, rx = Math.min(W, H*0.75)*0.22, ry = rx*1.3;
+  c.save(); c.fillStyle = 'rgba(8,5,12,.5)'; c.beginPath(); c.rect(0,0,W,H); c.ellipse(ox,oy,rx,ry,0,0,Math.PI*2); c.fill('evenodd');
+  c.lineWidth = 2*dpr; c.strokeStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.ellipse(ox,oy,rx,ry,0,0,Math.PI*2); c.stroke();
+  c.lineWidth = 4*dpr; c.strokeStyle = '#5cffc1'; c.lineCap = 'round'; c.shadowColor = '#5cffc1'; c.shadowBlur = 14*dpr;
+  c.beginPath(); c.ellipse(ox,oy,rx,ry,0,-Math.PI/2,-Math.PI/2+clamp(progress,0,1)*Math.PI*2); c.stroke(); c.restore();
+  if (!face) { smoothBox = null; return; }
+  const [ax, ay] = map.toScreen(face.x, face.y), [bx] = map.toScreen(face.x + face.w, face.y);
+  const box = { x:Math.min(ax,bx), y:ay, w:face.w*map.sc, h:face.h*map.sc };
+  smoothBox = smoothBox ? { x:lerp(smoothBox.x,box.x,.3), y:lerp(smoothBox.y,box.y,.3), w:lerp(smoothBox.w,box.w,.3), h:lerp(smoothBox.h,box.h,.3) } : box;
+  const b = smoothBox, pad = b.w*0.22, x = b.x-pad, y = b.y-pad*1.4, w = b.w+pad*2, h = b.h+pad*2.3, L = Math.min(w,h)*0.18;
+  c.save(); c.strokeStyle = ok ? '#5cffc1' : '#ffffff'; c.lineWidth = 3*dpr; c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(x,y+L); c.lineTo(x,y); c.lineTo(x+L,y); c.moveTo(x+w-L,y); c.lineTo(x+w,y); c.lineTo(x+w,y+L);
+  c.moveTo(x+w,y+h-L); c.lineTo(x+w,y+h); c.lineTo(x+w-L,y+h); c.moveTo(x+L,y+h); c.lineTo(x,y+h); c.lineTo(x,y+h-L); c.stroke();
+  if (ok) {
+    const sy = y + (Math.sin(now/420)*0.5+0.5)*h, gr = c.createLinearGradient(0, sy-40*dpr, 0, sy);
+    gr.addColorStop(0,'rgba(92,255,193,0)'); gr.addColorStop(1,'rgba(92,255,193,.35)');
+    c.fillStyle = gr; c.fillRect(x, sy-40*dpr, w, 40*dpr); c.fillStyle = 'rgba(200,255,235,.9)'; c.fillRect(x, sy, w, 1.5*dpr);
+  }
+  c.restore();
+}
+async function finishScan(){
+  scanning = false; stopCamera();
+  $('#building').classList.add('on'); $('#buildBar').style.width = '5%';
+  await sleep(60);
+  try { puppet = await buildPuppet(shots, p => { $('#buildBar').style.width = Math.round(p*100) + '%'; }); }
+  catch (e) { console.error(e); toast('Something went wrong. Please scan again.'); goHome(); return; }
+  await sleep(350);
+  startShow();
+}
+
+/* ---------------- cut-outs ---------------- */
+function segment(src, probe){
+  if (visionState !== 'ready') return null;
+  try {
+    let data = null, mw = 0, mh = 0;
+    vision.segmenter.segment(src, res => { const m = res.confidenceMasks[res.confidenceMasks.length - 1]; mw = m.width; mh = m.height; data = Float32Array.from(m.getAsFloat32Array()); });
+    if (!data) return null;
+    const px = clamp(Math.round(probe.x/src.width*mw), 0, mw-1), py = clamp(Math.round(probe.y/src.height*mh), 0, mh-1);
+    if (data[py*mw + px] < 0.5) for (let i = 0; i < data.length; i++) data[i] = 1 - data[i];
+    return { data, mw, mh };
+  } catch (e) { console.warn('segmentation failed', e); return null; }
+}
+function boxMean(a, W, H, r){
+  const t = new Float32Array(W*H), o = new Float32Array(W*H), n = 2*r + 1;
+  for (let y = 0; y < H; y++) { const row = y*W; let acc = 0; for (let k = -r; k <= r; k++) acc += a[row + clamp(k,0,W-1)];
+    for (let x = 0; x < W; x++) { t[row+x] = acc/n; acc += a[row + Math.min(W-1, x+r+1)] - a[row + Math.max(0, x-r)]; } }
+  for (let x = 0; x < W; x++) { let acc = 0; for (let k = -r; k <= r; k++) acc += t[clamp(k,0,H-1)*W + x];
+    for (let y = 0; y < H; y++) { o[y*W+x] = acc/n; acc += t[Math.min(H-1, y+r+1)*W + x] - t[Math.max(0, y-r)*W + x]; } }
+  return o;
+}
+// guided filter (He et al.): snaps a soft mask P to the edges of the grey image I
+function guided(I, P, W, H, r, eps){
+  const N = W*H, IP = new Float32Array(N), II = new Float32Array(N);
+  for (let i = 0; i < N; i++) { IP[i] = I[i]*P[i]; II[i] = I[i]*I[i]; }
+  const mI = boxMean(I,W,H,r), mP = boxMean(P,W,H,r), mIP = boxMean(IP,W,H,r), mII = boxMean(II,W,H,r);
+  const A = new Float32Array(N), B = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const v = mII[i] - mI[i]*mI[i], c = mIP[i] - mI[i]*mP[i]; A[i] = c/(v + eps); B[i] = mP[i] - A[i]*mI[i]; }
+  const mA = boxMean(A,W,H,r), mB = boxMean(B,W,H,r), q = new Float32Array(N);
+  for (let i = 0; i < N; i++) q[i] = mA[i]*I[i] + mB[i];
+  return q;
+}
+const greyOf = (data, N) => { const I = new Float32Array(N); for (let i = 0; i < N; i++) I[i] = (data[i*4]*0.3 + data[i*4+1]*0.59 + data[i*4+2]*0.11)/255; return I; };
+const segToCanvas = sg => { const c = mkCanvas(sg.mw, sg.mh), x = c.getContext('2d'), id = x.createImageData(sg.mw, sg.mh); for (let i = 0; i < sg.data.length; i++) id.data[i*4+3] = 255*sg.data[i]; x.putImageData(id, 0, 0); return c; };
+function refineBodyMask(src, seg, fb){
+  const sc = Math.min(1, 1100/src.width), W = Math.round(src.width*sc), H = Math.round(src.height*sc), N = W*H;
+  const g = mkCanvas(W, H), gx = g.getContext('2d', { willReadFrequently:true }); gx.drawImage(src, 0, 0, W, H);
+  const I = greyOf(gx.getImageData(0, 0, W, H).data, N);
+  // coarse full-frame mask, then a zoomed-in second pass on the person for a much finer outline
+  const pc = mkCanvas(W, H), px = pc.getContext('2d', { willReadFrequently:true }); px.imageSmoothingQuality = 'high';
+  px.drawImage(segToCanvas(seg), 0, 0, W, H);
+  if (fb) {
+    const rx = Math.max(0, fb.x + fb.w/2 - fb.w*2.6), ry = Math.max(0, fb.y - fb.h*0.9);
+    const rw = Math.min(src.width, fb.x + fb.w/2 + fb.w*2.6) - rx, rh = src.height - ry;
+    const crop = mkCanvas(rw, rh); crop.getContext('2d').drawImage(src, -rx, -ry);
+    const s2 = segment(crop, { x:fb.x + fb.w/2 - rx, y:fb.y + fb.h/2 - ry });
+    if (s2) {
+      // blend the fine pass in with soft side edges so there's no seam
+      const fine = segToCanvas(s2), fc = mkCanvas(rw*sc, rh*sc), fx = fc.getContext('2d'); fx.imageSmoothingQuality = 'high';
+      fx.drawImage(fine, 0, 0, fc.width, fc.height);
+      const fade = fx.createLinearGradient(0, 0, fc.width, 0); fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(0.08, '#000'); fade.addColorStop(0.92, '#000'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+      const wgt = mkCanvas(fc.width, fc.height), wx = wgt.getContext('2d'); wx.fillStyle = fade; wx.fillRect(0, 0, fc.width, fc.height);
+      const W2 = fc.width, H2 = fc.height, fd = fx.getImageData(0, 0, W2, H2).data, wd = wx.getImageData(0, 0, W2, H2).data;
+      const ox = Math.round(rx*sc), oy = Math.round(ry*sc), base = px.getImageData(ox, oy, W2, H2), bd = base.data;
+      for (let i = 0; i < W2*H2; i++) { const t = wd[i*4+3]/255; bd[i*4+3] = lerp(bd[i*4+3], fd[i*4+3], t); }
+      px.putImageData(base, ox, oy);
+    }
+  }
+  const pd = px.getImageData(0, 0, W, H).data, P = new Float32Array(N);
+  for (let i = 0; i < N; i++) P[i] = pd[i*4+3]/255;
+  const q = guided(I, P, W, H, Math.max(3, Math.round(W/180)), 2e-4);
+  const m = mkCanvas(W, H), mx = m.getContext('2d'), id = mx.createImageData(W, H);
+  // tighter threshold: lean towards cutting a hair inside the edge rather than keeping background
+  for (let i = 0; i < N; i++) { const a = P[i] < 0.08 ? 0 : P[i] > 0.96 ? smooth(0.3, 0.6, q[i]) : smooth(0.45, 0.7, q[i]); id.data[i*4+3] = 255*a; }
+  mx.putImageData(id, 0, 0);
+  return m;
+}
+// remove background colour bleeding into the edge: edge pixels take the colour of the person just inside
+function decontaminate(cut){
+  const W = cut.width, H = cut.height, cx = cut.getContext('2d', { willReadFrequently:true }), im = cx.getImageData(0, 0, W, H), d = im.data, N = W*H;
+  const A = new Float32Array(N), R = new Float32Array(N), G = new Float32Array(N), B = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const a = d[i*4+3]/255, solid = a > 0.97 ? 1 : 0; A[i] = solid; R[i] = d[i*4]*solid; G[i] = d[i*4+1]*solid; B[i] = d[i*4+2]*solid; }
+  const r = Math.max(3, Math.round(W/300)), mA = boxMean(A,W,H,r), mR = boxMean(R,W,H,r), mG = boxMean(G,W,H,r), mB = boxMean(B,W,H,r);
+  for (let i = 0; i < N; i++) {
+    const a = d[i*4+3]; if (a === 0 || a >= 248 || mA[i] < 0.02) continue;
+    const t = 1 - a/255;   // the more see-through, the more we replace
+    d[i*4] = lerp(d[i*4], mR[i]/mA[i], t); d[i*4+1] = lerp(d[i*4+1], mG[i]/mA[i], t); d[i*4+2] = lerp(d[i*4+2], mB[i]/mA[i], t);
+  }
+  cx.putImageData(im, 0, 0);
+}
+async function cutBody(src){
+  const W = src.width, H = src.height;
+  let lms = null;
+  if (visionState === 'ready') { try { const r = vision.faceLandmarker.detect(src); if (r.faceLandmarks && r.faceLandmarks[0]) lms = r.faceLandmarks[0].map(p => ({ x:p.x*W, y:p.y*H })); } catch(e) { console.warn(e); } }
+  const probe = lms ? lms[1] : { x:W/2, y:H*0.45 };
+  const seg = segment(src, probe);
+  const mask = mkCanvas(seg ? seg.mw : 1, seg ? seg.mh : 1);
+  let bbox = { x:W*0.15, y:H*0.05, w:W*0.7, h:H*0.95 };
+  if (seg) {
+    const mc = mask.getContext('2d'), id = mc.createImageData(seg.mw, seg.mh);
+    let x0 = seg.mw, y0 = seg.mh, x1 = 0, y1 = 0;
+    for (let y = 0; y < seg.mh; y++) for (let x = 0; x < seg.mw; x++) {
+      const i = y*seg.mw + x, a = clamp((seg.data[i] - 0.35)/0.35, 0, 1);
+      id.data[i*4+3] = a*255;
+      if (a > 0.5) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    mc.putImageData(id, 0, 0);
+    if (x1 > x0) bbox = { x:x0/seg.mw*W, y:y0/seg.mh*H, w:(x1-x0+1)/seg.mw*W, h:(y1-y0+1)/seg.mh*H };
+  } else { const mc = mask.getContext('2d'); mc.fillRect(0,0,1,1); }
+  const cut = mkCanvas(W, H), cc = cut.getContext('2d');
+  cc.drawImage(src, 0, 0);
+  cc.globalCompositeOperation = 'destination-in'; cc.imageSmoothingQuality = 'high';
+  let fb = null;
+  if (lms) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of lms) { x0 = Math.min(x0,p.x); y0 = Math.min(y0,p.y); x1 = Math.max(x1,p.x); y1 = Math.max(y1,p.y); } fb = { x:x0, y:y0, w:x1-x0, h:y1-y0 }; }
+  const fine = seg ? refineBodyMask(src, seg, fb) : mask;
+  if ('filter' in cc) cc.filter = 'blur(0.5px)';
+  cc.drawImage(fine, 0, 0, W, H); cc.filter = 'none'; cc.globalCompositeOperation = 'source-over';
+  decontaminate(cut);
+  await sleep(0);
+  return { cut, lms, bbox };
+}
+
+// lower jaw cut along the lips → drops like a ventriloquist puppet
+const LOWER_INNER = [78,95,88,178,87,14,317,402,318,324,308];
+const JAW_LINE = [454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234];
+function buildJaw(L, ox, oy, img){
+  if (!L) return null;
+  const P = i => ({ x:L[i].x - ox, y:L[i].y - oy });
+  const a = P(61), b = P(291), c = mid(a, b), m = dist(a, b)/2;
+  const dir = { x:(b.x-a.x)/(2*m), y:(b.y-a.y)/(2*m) };
+  let n = { x:-dir.y, y:dir.x };
+  const chin = P(152);
+  if ((chin.x-c.x)*n.x + (chin.y-c.y)*n.y < 0) n = { x:-n.x, y:-n.y };
+  const u = p => (p.x-c.x)*dir.x + (p.y-c.y)*dir.y, v = p => (p.x-c.x)*n.x + (p.y-c.y)*n.y;
+  let lip = LOWER_INNER.map(P); if (u(lip[0]) > u(lip[lip.length-1])) lip.reverse();
+  let jaw = JAW_LINE.map(P); if (u(jaw[0]) < u(jaw[jaw.length-1])) jaw.reverse();
+  const ub = u(b)*1.1, ua = u(a)*1.1;
+  let jb = jaw.findIndex(p => u(p) <= ub && v(p) > 0), ja = -1;
+  for (let i = jaw.length-1; i >= 0; i--) if (u(jaw[i]) >= ua && v(jaw[i]) > 0) { ja = i; break; }
+  if (jb < 0 || ja < jb) return null;
+  // smooth the outline (Catmull-Rom through the points) so the cut reads as a clean line
+  const raw = [a, ...lip, b, ...jaw.slice(jb, ja+1)];
+  const path = (ctx) => {
+    ctx.beginPath(); const N = raw.length;
+    for (let i = 0; i < N; i++) {
+      const p0 = raw[(i-1+N)%N], p1 = raw[i], p2 = raw[(i+1)%N], p3 = raw[(i+2)%N];
+      if (i === 0) ctx.moveTo(p1.x, p1.y);
+      ctx.bezierCurveTo(p1.x + (p2.x-p0.x)/6, p1.y + (p2.y-p0.y)/6, p2.x - (p3.x-p1.x)/6, p2.y - (p3.y-p1.y)/6, p2.x, p2.y);
+    }
+    ctx.closePath();
+  };
+  const pad = m*1.4;
+  const bx = Math.floor(Math.min(...raw.map(p=>p.x)) - pad), by = Math.floor(Math.min(...raw.map(p=>p.y)) - pad);
+  const bw = Math.ceil(Math.max(...raw.map(p=>p.x)) + pad) - bx, bh = Math.ceil(Math.max(...raw.map(p=>p.y)) + pad) - by;
+  // moving piece, with a soft shadow along its top edge so it reads as the lower lip
+  const piece = mkCanvas(bw, bh), pc = piece.getContext('2d');
+  pc.translate(-bx, -by); if ('filter' in pc) pc.filter = `blur(${Math.max(1, m*0.09)}px)`; pc.fillStyle = pc.strokeStyle = '#000'; pc.lineWidth = 1.2; path(pc); pc.fill(); pc.stroke(); pc.filter = 'none';
+  pc.globalCompositeOperation = 'source-in'; pc.drawImage(img, 0, 0);
+  // the mouth cavity left behind
+  const hole = mkCanvas(bw, bh), hc = hole.getContext('2d'); hc.translate(-bx, -by);
+  const top = Math.min(...lip.map(p => p.y)), g = hc.createLinearGradient(0, top - m*0.1, 0, top + m*1.0);
+  g.addColorStop(0, '#040102'); g.addColorStop(0.5, '#140608'); g.addColorStop(1, '#2a0d10');
+  hc.fillStyle = g; path(hc); hc.fill();
+  // upper teeth peeking under the top lip (very subtle)
+  hc.save(); path(hc); hc.clip();
+  const tg = hc.createLinearGradient(0, top - m*0.05, 0, top + m*0.16); tg.addColorStop(0, 'rgba(225,215,205,.5)'); tg.addColorStop(1, 'rgba(225,215,205,0)');
+  hc.fillStyle = tg; hc.beginPath(); lip.forEach((p,i) => i ? hc.lineTo(p.x, p.y - m*0.04) : hc.moveTo(p.x, p.y - m*0.04));
+  for (let i = lip.length-1; i >= 0; i--) hc.lineTo(lip[i].x, lip[i].y + m*0.09); hc.closePath(); hc.fill(); hc.restore();
+  return { piece, hole, x:bx, y:by, n, m, hinge:{ x:c.x, y:c.y } };
+}
+
+// one hand: landmarks + the person's own skin colour → clean cut-out, stood upright
+function cutHand(src, lm, seg, solid, ref){
+  const W = src.width, H = src.height;
+  const palmW = dist(lm[5], lm[17]), palmLen = dist(lm[0], lm[9]);
+  const ax = (lm[9].x - lm[0].x)/palmLen, ay = (lm[9].y - lm[0].y)/palmLen;
+  const ARM = 0.95, armEnd = { x:lm[0].x - ax*palmLen*ARM, y:lm[0].y - ay*palmLen*ARM };
+  const pts = [...lm, armEnd], pad = palmW*0.7;
+  const rx = Math.max(0, Math.floor(Math.min(...pts.map(p=>p.x)) - pad)), ry = Math.max(0, Math.floor(Math.min(...pts.map(p=>p.y)) - pad));
+  const rw = Math.min(W, Math.ceil(Math.max(...pts.map(p=>p.x)) + pad)) - rx, rh = Math.min(H, Math.ceil(Math.max(...pts.map(p=>p.y)) + pad)) - ry;
+  if (rw < 20 || rh < 20) return null;
+  const L = lm.map(p => ({ x:p.x - rx, y:p.y - ry })), AE = { x:armEnd.x - rx, y:armEnd.y - ry };
+  const FW = [0.44, 0.31, 0.31, 0.29, 0.25];
+  const skel = (scale, tips) => {
+    const c = mkCanvas(rw, rh), k = c.getContext('2d', { willReadFrequently:true });
+    k.fillStyle = k.strokeStyle = '#fff'; k.lineCap = k.lineJoin = 'round';
+    k.beginPath(); [0,1,2,5,9,13,17].forEach((i,j) => j ? k.lineTo(L[i].x, L[i].y) : k.moveTo(L[i].x, L[i].y)); k.closePath();
+    k.lineWidth = palmW*0.28*scale; k.fill(); k.stroke();
+    k.beginPath(); [0,1,2,3,5].forEach((i,j) => j ? k.lineTo(L[i].x, L[i].y) : k.moveTo(L[i].x, L[i].y)); k.closePath(); k.fill();
+    if (solid) { // a fist is one solid shape: fill the convex hull of every landmark
+      const pts = L.slice().sort((a,b) => a.x - b.x || a.y - b.y), cr = (o,a,b) => (a.x-o.x)*(b.y-o.y) - (a.y-o.y)*(b.x-o.x), lo = [], up = [];
+      for (const p of pts) { while (lo.length > 1 && cr(lo[lo.length-2], lo[lo.length-1], p) <= 0) lo.pop(); lo.push(p); }
+      for (const p of pts.slice().reverse()) { while (up.length > 1 && cr(up[up.length-2], up[up.length-1], p) <= 0) up.pop(); up.push(p); }
+      const hull = lo.slice(0,-1).concat(up.slice(0,-1)), cx = hull.reduce((a,p)=>a+p.x,0)/hull.length, cy = hull.reduce((a,p)=>a+p.y,0)/hull.length;
+      const grow = scale < 1 ? 0.95 : 1.12;
+      k.beginPath(); hull.forEach((p,j) => { const x = cx + (p.x-cx)*grow, y = cy + (p.y-cy)*grow; j ? k.lineTo(x, y) : k.moveTo(x, y); }); k.closePath(); k.fill();
+    }
+    CH.forEach((ch, f) => { for (let s = 0; s < 3; s++) {
+      // the "always keep" core stops short of the fingertip; the outer reach goes a bit past it (tips extend beyond the landmark)
+      const a = L[ch[s]], b = L[ch[s+1]], reach = tips ? (s === 2 ? 1.18 : 1) : (s === 2 ? (f === 0 ? 0.75 : 0.4) : 1);
+      k.lineWidth = palmW*FW[f]*scale*(1 - s*0.08); k.beginPath(); k.moveTo(a.x, a.y); k.lineTo(lerp(a.x,b.x,reach), lerp(a.y,b.y,reach)); k.stroke(); } });
+    const armTo = tips ? AE : { x:lerp(L[0].x, AE.x, 0.18), y:lerp(L[0].y, AE.y, 0.18) };
+    k.lineWidth = palmW*0.95*scale; k.beginPath(); k.moveTo(L[0].x, L[0].y); k.lineTo(armTo.x, armTo.y); k.stroke();
+    return k.getImageData(0, 0, rw, rh).data;
+  };
+  const inner = skel(0.72, false), outer = skel(1.4, true);
+  const px = src.getContext('2d', { willReadFrequently:true }).getImageData(rx, ry, rw, rh);
+  // the hands-down photo from the same spot: what's identical there is background/body, not hand
+  let rd = null;
+  if (ref && ref.width === W && ref.height === H) {
+    rd = ref.getContext('2d', { willReadFrequently:true }).getImageData(rx, ry, rw, rh).data;
+    // only trust it if the camera didn't move: the area around the hand should match closely
+    const probe = skel(1.9, true); let n = 0, tot = 0;
+    for (let i = 0; i < rw*rh; i += 7) if (!probe[i*4+3]) { tot += (Math.abs(px.data[i*4]-rd[i*4]) + Math.abs(px.data[i*4+1]-rd[i*4+1]) + Math.abs(px.data[i*4+2]-rd[i*4+2]))/3; n++; }
+    if (!n || tot/n > 14) rd = null;
+  }
+  const d = px.data, samples = [];
+  const sampleAt = (x, y) => { for (let oy = -2; oy <= 2; oy += 2) for (let ox = -2; ox <= 2; ox += 2) { const sx = clamp(Math.round(x+ox),0,rw-1), sy = clamp(Math.round(y+oy),0,rh-1), i = (sy*rw+sx)*4; samples.push([d[i], d[i+1], d[i+2]]); } };
+  CH.forEach(ch => { for (let s = 0; s < 3; s++) { const a = L[ch[s]], b = L[ch[s+1]]; sampleAt(lerp(a.x,b.x,0.5), lerp(a.y,b.y,0.5)); } });
+  [[0,9,0.5],[5,17,0.5],[0,13,0.4],[0,5,0.5]].forEach(([a,b,t]) => sampleAt(lerp(L[a].x,L[b].x,t), lerp(L[a].y,L[b].y,t)));
+  const feat = (r,g,b) => { const s = r+g+b+1; return [r/s, g/s, (r+g+b)/765]; };
+  const skinRGB = [0,1,2].map(j => { const v = samples.map(p => p[j]).sort((a,b)=>a-b); return v[v.length>>1]; });   // median = robust skin colour
+  const F = samples.map(p => feat(...p)), mu = [0,1,2].map(j => F.reduce((a,f)=>a+f[j],0)/F.length);
+  const sd = [0,1,2].map(j => Math.max(j < 2 ? 0.012 : 0.08, Math.sqrt(F.reduce((a,f)=>a+(f[j]-mu[j])**2,0)/F.length)));
+  for (let i = 0; i < rw*rh; i++) {
+    const o = outer[i*4+3]; if (!o) { d[i*4+3] = 0; continue; }
+    const f = feat(d[i*4], d[i*4+1], d[i*4+2]);
+    const d2 = ((f[0]-mu[0])/sd[0])**2 + ((f[1]-mu[1])/sd[1])**2 + 0.3*((f[2]-mu[2])/sd[2])**2;
+    let person = 1;
+    if (seg) { const sx = clamp(Math.floor((rx + i%rw)/W*seg.mw), 0, seg.mw-1), sy = clamp(Math.floor((ry + (i/rw|0))/H*seg.mh), 0, seg.mh-1); person = smooth(0.12, 0.45, seg.data[sy*seg.mw + sx]); }
+    let changed = 1;
+    if (rd) { const df = (Math.abs(d[i*4]-rd[i*4]) + Math.abs(d[i*4+1]-rd[i*4+1]) + Math.abs(d[i*4+2]-rd[i*4+2]))/3; changed = smooth(9, 26, df); }
+    d[i*4+3] = Math.max(inner[i*4+3], o*(1 - smooth(3.5, 9, d2))*person*changed);
+  }
+  { // morphological close: anything mostly surrounded by hand becomes hand (no holes or see-through fingers)
+    const N = rw*rh, A = new Float32Array(N), T = new Float32Array(N), r = Math.max(2, Math.round(solid ? palmW*0.14 : palmW*0.06));
+    for (let i = 0; i < N; i++) A[i] = d[i*4+3];
+    const blur = (src, dst, horiz) => {
+      const len = horiz ? rw : rh, lines = horiz ? rh : rw;
+      for (let l = 0; l < lines; l++) {
+        let acc = 0; const at = k => horiz ? l*rw + k : k*rw + l;
+        for (let k = -r; k <= r; k++) acc += src[at(clamp(k,0,len-1))];
+        for (let k = 0; k < len; k++) { dst[at(k)] = acc/(2*r+1); acc += src[at(Math.min(len-1, k+r+1))] - src[at(Math.max(0, k-r))]; }
+      }
+    };
+    for (let pass = 0; pass < 2; pass++) { blur(A, T, true); blur(T, A, false); }
+    for (let i = 0; i < N; i++) {
+      if (!outer[i*4+3]) continue;
+      const a = d[i*4+3]/255, closed = smooth(70, 128, A[i]);
+      if (closed <= a) continue;
+      // gap / see-through spot inside the hand: paint it with the person's own skin colour
+      for (let ch = 0; ch < 3; ch++) d[i*4+ch] = d[i*4+ch]*a + skinRGB[ch]*(1 - a);
+      d[i*4+3] = 255*closed;
+    }
+  }
+  { // flood from the border through see-through pixels; whatever stays unreached is enclosed by hand → fill it
+    const N = rw*rh, seen = new Uint8Array(N), q = new Int32Array(N); let qh = 0, qt = 0;
+    const open = i => d[i*4+3] < 160;
+    const push = i => { if (!seen[i] && open(i)) { seen[i] = 1; q[qt++] = i; } };
+    for (let x = 0; x < rw; x++) { push(x); push((rh-1)*rw + x); }
+    for (let y = 0; y < rh; y++) { push(y*rw); push(y*rw + rw - 1); }
+    while (qh < qt) { const i = q[qh++], x = i % rw, y = (i/rw)|0; if (x > 0) push(i-1); if (x < rw-1) push(i+1); if (y > 0) push(i-rw); if (y < rh-1) push(i+rw); }
+    for (let i = 0; i < N; i++) if (!seen[i] && outer[i*4+3] && d[i*4+3] < 255) {
+      const a = d[i*4+3]/255;
+      for (let ch = 0; ch < 3; ch++) d[i*4+ch] = d[i*4+ch]*a + skinRGB[ch]*(1 - a);
+      d[i*4+3] = 255;
+    }
+  }
+  { // snap the hand's outline to the real edges in the photo
+    const N = rw*rh, I = greyOf(d, N), P = new Float32Array(N);
+    for (let i = 0; i < N; i++) P[i] = d[i*4+3]/255;
+    const q = guided(I, P, rw, rh, Math.max(2, Math.round(palmW*0.035)), 2e-4);
+    for (let i = 0; i < N; i++) { if (!outer[i*4+3]) { d[i*4+3] = 0; continue; } const core = inner[i*4+3] ? 1 : 0; d[i*4+3] = 255*Math.max(core, P[i] > 0.97 ? 1 : smooth(0.3, 0.7, q[i])); }
+  }
+  const cut = mkCanvas(rw, rh), cc = cut.getContext('2d'); cc.putImageData(px, 0, 0);
+  const soft = mkCanvas(rw, rh), sx = soft.getContext('2d'); if ('filter' in sx) sx.filter = `blur(${Math.max(0.7, palmW/160)}px)`; sx.drawImage(cut, 0, 0);
+  cc.globalCompositeOperation = 'destination-in'; cc.drawImage(soft, 0, 0); cc.globalCompositeOperation = 'source-over';
+  const phi = -Math.PI/2 - Math.atan2(ay, ax), cs = Math.cos(phi), sn = Math.sin(phi);
+  const R = p => { const x = p.x - L[0].x, y = p.y - L[0].y; return { x:x*cs - y*sn, y:x*sn + y*cs }; };
+  let q = L.map(R); const ae = R(AE), pd = palmW*0.4;
+  const x0 = Math.min(...q.map(p=>p.x), ae.x) - pd, x1 = Math.max(...q.map(p=>p.x), ae.x) + pd, y0 = Math.min(...q.map(p=>p.y)) - pd, y1 = ae.y;
+  const OW = Math.ceil(x1 - x0), OH = Math.ceil(y1 - y0);
+  const img = mkCanvas(OW, OH), g = img.getContext('2d', { willReadFrequently:true });
+  g.imageSmoothingQuality = 'high';
+  g.translate(-x0, -y0); g.rotate(phi); g.translate(-L[0].x, -L[0].y); g.drawImage(cut, 0, 0); g.setTransform(1,0,0,1,0,0);
+  q = q.map(p => ({ x:p.x - x0, y:p.y - y0 }));
+  const fy = q[0].y - palmLen*0.05, gr = g.createLinearGradient(0, fy, 0, OH);
+  gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,1)');
+  g.globalCompositeOperation = 'destination-out'; g.fillStyle = gr; g.fillRect(0, fy, OW, OH - fy); g.globalCompositeOperation = 'source-over';
+  let norm = false;
+  if (q[4].x < q[9].x) { norm = true; const f = mkCanvas(OW, OH), fc = f.getContext('2d'); fc.translate(OW, 0); fc.scale(-1, 1); fc.drawImage(img, 0, 0); g.clearRect(0, 0, OW, OH); g.drawImage(f, 0, 0); q = q.map(p => ({ x:OW - p.x, y:p.y })); }
+  const hand = { img, lm:q, palmW, anchor:mid(q[0], q[9]), norm };
+  buildHandMesh(hand);
+  return hand;
+}
+
+/* ---------------- hand rig ---------------- */
+function segInfo(p, a, b){ const ex = b.x-a.x, ey = b.y-a.y, L2 = ex*ex + ey*ey || 1; const t = ((p.x-a.x)*ex + (p.y-a.y)*ey)/L2; const tc = clamp(t,0,1); return { t, d:Math.hypot(p.x - (a.x+ex*tc), p.y - (a.y+ey*tc)) }; }
+function buildHandMesh(hand){
+  const { img, lm } = hand, W = img.width, H = img.height;
+  const alpha = img.getContext('2d', { willReadFrequently:true }).getImageData(0, 0, W, H).data;
+  const A = (x,y) => alpha[(clamp(Math.round(y),0,H-1)*W + clamp(Math.round(x),0,W-1))*4 + 3];
+  const NX = 48, NY = Math.max(10, Math.round(NX*H/W));
+  const idxOf = new Int32Array((NX+1)*(NY+1)).fill(-1), pos = [], uv = [], tris = [];
+  const vid = (i,j) => { const key = j*(NX+1)+i; if (idxOf[key] >= 0) return idxOf[key]; idxOf[key] = pos.length/2; pos.push(i/NX*W, j/NY*H); uv.push(i/NX, j/NY); return idxOf[key]; };
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+    const x0 = i/NX*W, x1 = (i+1)/NX*W, y0 = j/NY*H, y1 = (j+1)/NY*H;
+    let keep = false;
+    for (let a = 0; a <= 2 && !keep; a++) for (let b = 0; b <= 2 && !keep; b++) if (A(lerp(x0,x1,a/2), lerp(y0,y1,b/2)) > 4) keep = true;
+    if (!keep) continue;
+    const v00 = vid(i,j), v10 = vid(i+1,j), v01 = vid(i,j+1), v11 = vid(i+1,j+1);
+    tris.push(v00, v10, v11, v00, v11, v01);
+  }
+  const n = pos.length/2, child = new Int8Array(n), parent = new Int8Array(n), w = new Float32Array(n);
+  for (let v = 0; v < n; v++) {
+    const p = { x:pos[v*2], y:pos[v*2+1] };
+    let bb = 0, bd = Infinity, bt = 0;
+    for (let f = 0; f < 5; f++) for (let s = 0; s < 3; s++) { const r = segInfo(p, lm[CH[f][s]], lm[CH[f][s+1]]); if (r.d < bd) { bd = r.d; bb = f*3 + s; bt = r.t; } }
+    child[v] = bb; parent[v] = bb % 3 === 0 ? -1 : bb - 1; w[v] = smooth(-0.25, 0.2, bt);
+  }
+  hand.mesh = { pos:new Float32Array(pos), uv:new Float32Array(uv), idx:new Uint16Array(tris), child, parent, w, out:new Float32Array(pos.length), shade:new Float32Array(n) };
+}
+const SPREAD = [0.30, 0.13, 0, -0.12, -0.22];
+function applyBone(B, x, y){
+  const dx = x - B.ax, dy = y - B.ay, a = (dx*B.ex + dy*B.ey)*B.s, b = -dx*B.ey + dy*B.ex;
+  const lx = B.ex*a - B.ey*b, ly = B.ey*a + B.ex*b;
+  return [B.nx + lx*B.cos - ly*B.sin, B.ny + lx*B.sin + ly*B.cos];
+}
+// P.curl[f] (0 straight → 1 tucked into a fist) per finger, P.claw (bent tips), P.spread (fan), P.wig (finger ripple)
+function solveBones(lm, P, beat){
+  const out = new Array(15);
+  for (let f = 0; f < 5; f++) {
+    const wig = P.wig ? P.wig*Math.sin(beat*Math.PI*2 + f*1.1) : 0;
+    const c = clamp(P.curl[f], 0, 1);
+    const prof = f === 0 ? [0, c*0.9, c*1.1] : [c*1.25 + P.claw*0.45, c*1.3 + P.claw*1.1 + wig, c*1.3 + P.claw*0.95 + wig];
+    let phi = SPREAD[f]*P.spread*(1 - 0.6*c), jx = lm[CH[f][0]].x, jy = lm[CH[f][0]].y;
+    for (let s = 0; s < 3; s++) {
+      const a = lm[CH[f][s]], b = lm[CH[f][s+1]];
+      let ex = b.x-a.x, ey = b.y-a.y; const L = Math.hypot(ex,ey) || 1; ex /= L; ey /= L;
+      if (f === 0 && s === 1) phi -= c*0.6;
+      const sc = Math.max(0.2, Math.cos(clamp(prof[s], 0, 1.45)));
+      const B = { ax:a.x, ay:a.y, nx:jx, ny:jy, cos:Math.cos(phi), sin:Math.sin(phi), ex, ey, s:sc };
+      out[f*3+s] = B; [jx, jy] = applyBone(B, b.x, b.y);
+    }
+  }
+  return out;
+}
+function skinHand(hand, P, beat, M){
+  const m = hand.mesh, bones = solveBones(hand.lm, P, beat), out = m.out, sh = m.shade;
+  for (let v = 0, n = m.child.length; v < n; v++) {
+    const x = m.pos[v*2], y = m.pos[v*2+1];
+    const cb = bones[m.child[v]], c = applyBone(cb, x, y), pb = m.parent[v] >= 0 ? bones[m.parent[v]] : null, p = pb ? applyBone(pb, x, y) : [x, y];
+    const t = m.w[v], fx = lerp(p[0], c[0], t), fy = lerp(p[1], c[1], t);
+    out[v*2] = M[0]*fx + M[2]*fy + M[4]; out[v*2+1] = M[1]*fx + M[3]*fy + M[5];
+    // segments that bend toward the camera catch less light
+    sh[v] = 1 - 0.32*(1 - lerp(pb ? pb.s : 1, cb.s, t));
+  }
+  return out;
+}
+
+/* ---------------- WebGL hand renderer ---------------- */
+const glc = document.createElement('canvas');
+const gl = glc.getContext('webgl2', { premultipliedAlpha:true, alpha:true, antialias:true }) || glc.getContext('webgl', { premultipliedAlpha:true, alpha:true, antialias:true });
+const GL2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
+const VS = `attribute vec2 aPos; attribute vec2 aUV; attribute float aShade; uniform vec2 uRes; varying vec2 vUV; varying float vShade;
+void main(){ vec2 c = aPos/uRes*2.0-1.0; gl_Position = vec4(c.x, -c.y, 0.0, 1.0); vUV = aUV; vShade = aShade; }`;
+const FS = `precision mediump float; uniform sampler2D uTex; uniform float uAlpha; varying vec2 vUV; varying float vShade;
+void main(){ vec4 c = texture2D(uTex, vUV); gl_FragColor = vec4(c.rgb*vShade, c.a) * uAlpha; }`;
+const prog = (() => {
+  const mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; };
+  const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, VS)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p);
+  return { p, uRes:gl.getUniformLocation(p,'uRes'), uTex:gl.getUniformLocation(p,'uTex'), uAlpha:gl.getUniformLocation(p,'uAlpha'), aPos:gl.getAttribLocation(p,'aPos'), aUV:gl.getAttribLocation(p,'aUV'), aShade:gl.getAttribLocation(p,'aShade') };
+})();
+const posBuf = gl.createBuffer(), uvBuf = gl.createBuffer(), shBuf = gl.createBuffer(), idxBuf = gl.createBuffer();
+function texFrom(canvas){
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+  if (GL2) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    const af = gl.getExtension('EXT_texture_filter_anisotropic'); if (af) gl.texParameterf(gl.TEXTURE_2D, af.TEXTURE_MAX_ANISOTROPY_EXT, 8); }
+  else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function glDrawHand(hand, positions, alpha){
+  const m = hand.mesh;
+  gl.uniform1f(prog.uAlpha, alpha);
+  gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(prog.aPos); gl.vertexAttribPointer(prog.aPos, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf); gl.bufferData(gl.ARRAY_BUFFER, m.uv, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(prog.aUV); gl.vertexAttribPointer(prog.aUV, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, shBuf); gl.bufferData(gl.ARRAY_BUFFER, m.shade, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(prog.aShade); gl.vertexAttribPointer(prog.aShade, 1, gl.FLOAT, false, 0, 0);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, hand.tex); gl.uniform1i(prog.uTex, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.DYNAMIC_DRAW);
+  gl.drawElements(gl.TRIANGLES, m.idx.length, gl.UNSIGNED_SHORT, 0);
+}
+
+/* ---------------- build the puppet ---------------- */
+function makeGlow(img, r){
+  const pad = Math.ceil(r*2.2), c = mkCanvas(img.width + pad*2, img.height + pad*2), x = c.getContext('2d');
+  x.shadowColor = 'rgba(255,238,248,1)'; x.shadowBlur = r; x.shadowOffsetX = c.width;   // draw only the shadow
+  x.drawImage(img, pad - c.width, pad);
+  return { c, pad };
+}
+function downscale(c, max = 1280){
+  if (!c) return c; const s = Math.min(1, max/Math.max(c.width, c.height)); if (s === 1) return c;
+  const o = mkCanvas(c.width*s, c.height*s), x = o.getContext('2d', { willReadFrequently:true }); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, o.width, o.height); return o;
+}
+async function buildPuppet(sh0, progress){
+  const faceRef = downscale(sh0.face, 2560);
+  const sh = { blink:downscale(sh0.blink, 1280), face:downscale(sh0.face, 1280), front:downscale(sh0.front, 2560), fist:downscale(sh0.fist, 2560) };
+  progress(0.1);
+  const body = await cutBody(sh.face);
+  const W = sh.face.width, H = sh.face.height, L = body.lms;
+  const pad = body.bbox.w*0.04;
+  const x0 = Math.max(0, Math.floor(body.bbox.x - pad)), y0 = Math.max(0, Math.floor(body.bbox.y - pad));
+  const cw = Math.min(W, Math.ceil(body.bbox.x + body.bbox.w + pad)) - x0, ch = Math.min(H, Math.ceil(body.bbox.y + body.bbox.h)) - y0;
+  const img = mkCanvas(cw, ch); img.getContext('2d').drawImage(body.cut, -x0, -y0);
+  let face = { x:cw/2, y:ch*0.3, w:cw*0.3 }, chinY = ch*0.45;
+  if (L) { const l = L[234], r = L[454]; face = { x:(l.x + r.x)/2 - x0, y:(L[10].y + L[152].y)/2 - y0, w:dist(l, r) }; chinY = L[152].y - y0; }
+  progress(0.3); await sleep(0);
+
+  // split into a head layer and a body layer so the head can bobble on its own.
+  // the head piece is an oval around hair + face that fades out at the neck; the body keeps the collar/hood.
+  const neckY = chinY + face.w*0.12, f = face.w*0.1;
+  const headMask = (shrink, lift = 0) => {   // lift: move the neck fade up (body keeps the neck fully solid underneath)
+    const m = mkCanvas(cw, ch), x = m.getContext('2d');
+    if ('filter' in x) x.filter = `blur(${f*0.25}px)`;
+    x.fillStyle = '#000';
+    x.beginPath(); x.ellipse(face.x, face.y - face.w*0.12, face.w*0.82*shrink, face.w*1.02*shrink, 0, 0, Math.PI*2); x.fill();
+    x.fillRect(face.x - face.w*0.3*shrink, face.y, face.w*0.6*shrink, neckY + f - face.y);
+    x.filter = 'none';
+    const n0 = neckY - f - lift, n1 = neckY + f - lift;
+    const g = x.createLinearGradient(0, n0, 0, n1); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+    x.globalCompositeOperation = 'destination-out'; x.fillStyle = g; x.fillRect(0, n0, cw, ch); x.fillStyle = '#000'; x.fillRect(0, n1, cw, ch);
+    return m;
+  };
+  const head = mkCanvas(cw, ch), hx = head.getContext('2d');
+  hx.drawImage(img, 0, 0); hx.globalCompositeOperation = 'destination-in'; hx.drawImage(headMask(1.18), 0, 0);
+  const bodyL = mkCanvas(cw, ch), bx = bodyL.getContext('2d');
+  bx.drawImage(img, 0, 0); bx.globalCompositeOperation = 'destination-out'; bx.drawImage(headMask(1.18, 2*f), 0, 0);
+  const jaw = buildJaw(L, x0, y0, img);
+  // eyelids: upper and lower lid curves + the person's own lid colour, so the eyes can blink
+  const eyes = [];
+  if (L) {
+    const P = i => ({ x:L[i].x - x0, y:L[i].y - y0 });
+    const ix = img.getContext('2d', { willReadFrequently:true });
+    for (const [up, lo] of [[[33,246,161,160,159,158,157,173,133],[33,7,163,144,145,153,154,155,133]],
+                            [[263,466,388,387,386,385,384,398,362],[263,249,390,373,374,380,381,382,362]]]) {
+      const upper = up.map(P), lower = lo.map(P), ew = dist(upper[0], upper[8]);
+      const sx = Math.round(upper[4].x - ew*0.12), sy = Math.round(upper[4].y - ew*0.3);
+      const px = ix.getImageData(clamp(sx,0,cw-1), clamp(sy,0,ch-1), Math.max(1, Math.round(ew*0.24)), Math.max(1, Math.round(ew*0.12))).data;
+      let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < px.length; i += 4) if (px[i+3] > 200) { r += px[i]; g += px[i+1]; b += px[i+2]; n++; }
+      if (n) eyes.push({ upper, lower, w:ew, col:[r/n, g/n, b/n] });
+    }
+  }
+
+  const hands = { palm:{}, fist:{} };
+  for (const [kind, key, p] of [['front','palm',0.55], ['fist','fist',0.8]]) {
+    const photo = sh[kind]; if (!photo || visionState !== 'ready') continue;
+    progress(p); await sleep(0);
+    let lms = [];
+    try { lms = (vision.handLandmarker.detectForVideo(photo, nextTs()).landmarks || []).map(h => h.map(q => ({ x:q.x*photo.width, y:q.y*photo.height }))); } catch {}
+    lms.sort((a, b) => a[0].x - b[0].x);
+    const seg = lms.length ? segment(photo, mid(lms[0][0], lms[0][9])) : null;
+    lms.forEach((lm, i) => {
+      const side = lms.length === 2 ? (i === 0 ? -1 : 1) : (lm[0].x < photo.width/2 ? -1 : 1);
+      const h = cutHand(photo, lm, seg, key === 'fist', faceRef); if (h) { h.tex = texFrom(h.img); h.side = side; hands[key][side] = h; }
+    });
+  }
+  progress(1);
+  const glowR = Math.max(8, face.w*0.14);
+  let blinkPatches = null;
+  if (L && sh.blink && visionState === 'ready') {
+    try {
+      const r = vision.faceLandmarker.detect(sh.blink), B0 = r.faceLandmarks && r.faceLandmarks[0];
+      if (B0) {
+        const Bl = B0.map(q => ({ x:q.x*sh.blink.width, y:q.y*sh.blink.height }));
+        blinkPatches = [];
+        for (const [o, i2] of [[33,133],[263,362]]) {
+          // similarity transform: closed-eye photo corners → open-eye corners (in crop coords)
+          const a0 = Bl[o], b0 = Bl[i2], a1 = { x:L[o].x - x0, y:L[o].y - y0 }, b1 = { x:L[i2].x - x0, y:L[i2].y - y0 };
+          const v0 = { x:b0.x - a0.x, y:b0.y - a0.y }, v1 = { x:b1.x - a1.x, y:b1.y - a1.y };
+          const sc = Math.hypot(v1.x, v1.y)/Math.hypot(v0.x, v0.y), ang = Math.atan2(v1.y, v1.x) - Math.atan2(v0.y, v0.x);
+          const ew = Math.hypot(v1.x, v1.y), cx = (a1.x + b1.x)/2, cy = (a1.y + b1.y)/2, pad = ew*0.9;
+          const pc = mkCanvas(pad*2, pad*1.5), px = pc.getContext('2d');
+          px.translate(pad - cx + a1.x, pad*0.75 - cy + a1.y); px.rotate(ang); px.scale(sc, sc); px.translate(-a0.x, -a0.y);
+          px.drawImage(sh.blink, 0, 0); px.setTransform(1,0,0,1,0,0);
+          const m = mkCanvas(pc.width, pc.height), mx = m.getContext('2d');
+          if ('filter' in mx) mx.filter = `blur(${ew*0.1}px)`;
+          mx.fillStyle = '#000'; mx.beginPath(); mx.ellipse(pad, pad*0.75 - ew*0.04, ew*0.68, ew*0.38, Math.atan2(v1.y, v1.x), 0, Math.PI*2); mx.fill();
+          px.globalCompositeOperation = 'destination-in'; px.drawImage(m, 0, 0);
+          blinkPatches.push({ c:pc, x:cx - pad, y:cy - pad*0.75 });
+        }
+      }
+    } catch (e) { console.warn('blink patch failed', e); blinkPatches = null; }
+  }
+  return { head, body:bodyL, neckY, face, jaw, eyes, blinkPatches, hands, w:cw, h:ch, headGlow:makeGlow(head, glowR), bodyGlow:makeGlow(bodyL, glowR) };
+}
+
+/* ---------------- choreography ---------------- */
+// positions in face-widths from the face centre, for the hand on the LEFT of the screen (the right one mirrors it)
+// curl: [thumb, index, middle, ring, pinky]
+const POSES = {
+  claw:     { x:-0.95, y:0.78, r: 0.16, scale:1.00, curl:[0.2,0,0,0,0],  claw:0.5, spread: 0.4,  view:'palm', wig:0.1 },
+  fistChin: { x:-0.42, y:1.15, r: 0.20, scale:0.95, curl:[0,0,0,0,0],    claw:0,   spread: 0,    view:'fist' },
+  open:     { x:-0.80, y:0.72, r: 0.06, scale:1.00, curl:[0,0,0,0,0],    claw:0,   spread:-0.1,  view:'palm', breathe:1 },
+  pump:     { x:-1.00, y:1.05, r:-0.10, scale:1.00, curl:[0,0,0,0,0],    claw:0,   spread: 0,    view:'fist', pump:1 },
+  wave:     { x:-1.20, y:0.60, r:-0.30, scale:1.02, curl:[0,0,0,0,0],    claw:0,   spread: 0.2,  view:'palm', wave:1 },
+  roll:     { x:-0.62, y:1.35, r: 0.90, scale:0.95, curl:[0,0,0,0,0],    claw:0,   spread: 0,    view:'fist', roll:1 },
+  clap:     { x:-0.55, y:1.32, r: 0.30, scale:0.98, curl:[0,0,0,0,0],    claw:0,   spread: 0,    view:'palm', clap:1 },
+  chomp:    { x:-0.88, y:0.95, r: 0.70, scale:0.95, curl:[0,0,0,0,0],    claw:0,   spread: 0,    view:'fist', munch:1 },
+};
+const SEQ = ['claw','fistChin','open','pump','wave','roll','clap','fistChin','claw','chomp'];
+const NUM = ['x','y','r','scale','claw','spread'];
+const segName = b => { const n = SEQ.length, s = Math.floor(b/2); return SEQ[((s%n)+n)%n]; };
+function poseAt(beat){
+  const local = beat - Math.floor(beat/2)*2;
+  const cur = POSES[segName(beat)], prv = POSES[segName(beat - 2)];
+  const raw = clamp(local/0.85, 0, 1), t = easeInOut(raw);
+  const P = { wig:lerp(prv.wig||0, cur.wig||0, t) };
+  for (const k of NUM) P[k] = lerp(prv[k], cur[k], t);
+  P.curl = cur.curl.map((v,i) => lerp(prv.curl[i], v, t));
+  // turning between palm and back: squash to ~half width and cross-dissolve in the middle
+  P.viewA = prv.view; P.viewB = cur.view; P.mix = prv.view === cur.view ? 1 : smooth(0.3, 0.7, t);
+  P.turn = prv.view === cur.view ? 1 : 1 - 0.45*Math.sin(t*Math.PI);
+  // continuous life
+  P.y += 0.035*Math.sin(beat*Math.PI*2);
+  P.r += 0.045*Math.sin(beat*Math.PI);
+  if (cur.shake) P.r += 0.07*Math.sin(beat*Math.PI*6)*t;
+  if (cur.wave) P.r += 0.32*Math.sin(beat*Math.PI*2)*t;
+  if (cur.breathe) P.x -= 0.12*(0.5 - 0.5*Math.cos(beat*Math.PI*2))*t;                         // slide in and out beside the face
+  if (cur.roll) { P.x += 0.12*Math.cos(beat*Math.PI*2)*t; P.y += 0.1*Math.sin(beat*Math.PI*2)*t; }  // hands circle in front of the chest
+  if (cur.munch) P.x += 0.1*Math.pow(Math.abs(Math.sin(beat*Math.PI*2)), 0.8)*t;
+  if (cur.pump) { const k = Math.pow(Math.abs(Math.sin(beat*Math.PI)), 2); P.y -= 0.22*k*t; P.scale *= 1 + 0.06*k*t; }
+  if (cur.clap) P.x += 0.28*Math.pow(Math.abs(Math.sin(beat*Math.PI)), 1.5)*t - 0.1*t;            // come together on the beat
+  return P;
+}
+const chompAmount = beat => segName(beat) === 'chomp' ? Math.pow(Math.abs(Math.sin(beat*Math.PI*2)), 0.8) : 0;
+
+/* ---------------- show ---------------- */
+const stage = $('#stage'), ctx = stage.getContext('2d');
+let showing = false, mouthOpen = 0, mouthVel = 0, clock = 0, lastNow = 0, blinkAmt = 0, nextBlink = 2, blinkT = -1, doubleBlink = false, flutterLeft = 0, blinkQuick = false;
+// natural blinking: every 2–5 s, quick close (70 ms) and slower open (120 ms), sometimes a double blink
+function stepBlink(t){
+  if (blinkT < 0 && t >= nextBlink) { blinkT = t; }
+  if (blinkT >= 0) {
+    const quick = blinkQuick, e = t - blinkT, CLOSE = quick ? 0.06 : 0.1, HOLD = quick ? 0.01 : 0.04, OPEN = quick ? 0.09 : 0.2;
+    const sine = x => 0.5 - 0.5*Math.cos(Math.PI*clamp(x, 0, 1));
+    blinkAmt = e < CLOSE ? sine(e/CLOSE) : e < CLOSE + HOLD ? 1 : 1 - sine((e - CLOSE - HOLD)/OPEN);
+    if (e > CLOSE + HOLD + OPEN) { blinkT = -1; blinkAmt = 0;
+      if (flutterLeft > 0) { flutterLeft--; blinkQuick = true; nextBlink = t + 0.06; }
+      else if (!blinkQuick && Math.random() < 0.4) { flutterLeft = 1 + (Math.random() < 0.5 ? 1 : 0); blinkQuick = true; nextBlink = t + 0.06; }   // flutter: 2–3 quick blinks
+      else { blinkQuick = false; nextBlink = t + 1.2 + Math.random()*2.2; } }
+  }
+}
+function drawLids(c, eyes, b){
+  for (const e of eyes) {
+    const edge = e.upper.map((p, i) => ({ x:lerp(p.x, e.lower[i].x, b), y:lerp(p.y, e.lower[i].y, b) + e.w*0.02*b }));
+    const [r, g, bl] = e.col, lid = `rgb(${r|0},${g|0},${bl|0})`, crease = `rgb(${r*0.82|0},${g*0.78|0},${bl*0.78|0})`;
+    const grd = c.createLinearGradient(0, e.upper[4].y - e.w*0.08, 0, edge[4].y);
+    grd.addColorStop(0, lid); grd.addColorStop(1, crease);
+    c.beginPath(); e.upper.forEach((p,i) => i ? c.lineTo(p.x, p.y - e.w*0.03) : c.moveTo(p.x, p.y)); for (let i = edge.length-1; i >= 0; i--) c.lineTo(edge[i].x, edge[i].y); c.closePath();
+    c.fillStyle = grd; c.fill(); c.strokeStyle = lid; c.lineWidth = e.w*0.04; c.lineJoin = 'round'; c.stroke();
+  }
+}
+const DANCE_BPM = 100;
+function drawBackground(c, w, h, beat, t){
+  const u = Math.min(w, h), pulse = Math.pow(Math.cos(beat*Math.PI), 10);
+  const g = c.createLinearGradient(0,0,0,h); g.addColorStop(0,'#ffe9f4'); g.addColorStop(0.55,'#ffbcd9'); g.addColorStop(1,'#ff8dbd'); c.fillStyle = g; c.fillRect(-w*0.1,-h*0.1,w*1.2,h*1.2);
+  // floating hearts, a little out of focus in the distance
+  for (let k = 0; k < 14; k++) {
+    const sp = 0.03 + (k*37 % 10)/280, s = u*(0.07 + (k*53 % 7)/60)*(1 + 0.05*pulse);
+    const yy = h + s - ((t*sp + k*0.173) % 1.25)*(h + s*2), xx = ((k*0.618 + 0.05) % 1)*w + Math.sin(t*0.6 + k)*u*0.03;
+    c.globalAlpha = 0.28 + (k%3)*0.12; c.drawImage(HEARTS[k%3], xx - s/2, yy - s/2, s, s);
+  }
+  c.globalAlpha = 1;
+}
+function drawHalo(c, fx, fy, s, t, beat, front){
+  const N = 7, pulse = 1 + 0.12*Math.pow(Math.cos(beat*Math.PI), 6);
+  for (let i = 0; i < N; i++) {
+    const a = t*0.9 + i*Math.PI*2/N, depth = Math.sin(a);
+    if ((depth >= 0) !== front) continue;
+    const hx = fx + Math.cos(a)*s*1.2, hy = fy - s*1.12 + depth*s*0.2, sz = s*(0.3 + 0.08*depth)*pulse;
+    c.globalAlpha = 0.72 + 0.28*depth; c.drawImage(HEARTS[i%3], hx - sz/2, hy - sz/2, sz, sz);
+  }
+  c.globalAlpha = 1;
+}
+function renderFrame(c, w, h, t, dt){
+  const beat = t * DANCE_BPM / 60, pz = puppet;
+  const intro = easeInOut(clamp(t/1.6, 0, 1)), handsIn = smooth(0.9, 1.8, t);
+  // gentle camera: slow drift + a tiny push on every other beat
+  const zoom = 1 + 0.06*(1 - intro);
+  const cam = Mx.chain(Mx.tr(w/2, h/2), Mx.sc(zoom, zoom), Mx.tr(-w/2, -h/2));
+  c.setTransform(...cam); drawBackground(c, w, h, beat, t);
+
+  const portrait = h > w*1.15;   // phones: bigger face, let the shoulders run off the sides
+  let k = Math.min((h*1.02)/pz.h, (w*(portrait ? 1.9 : 0.95))/pz.w, Math.min(w,h)*(portrait ? 0.4 : 0.27)/pz.face.w);
+  const dw = pz.w*k, dh = pz.h*k, overflow = Math.max(dh*0.07, h*0.03);
+  const x0 = (w - dw)/2, y0 = Math.max(h - dh + overflow, h*0.04) + (1 - intro)*h*0.55;
+  const swayX = Math.sin(beat*Math.PI/2)*Math.min(w*(portrait ? 0.04 : 0.06), dw*0.14);
+  const lean = Math.sin(beat*Math.PI/2 + 0.6)*0.03;
+  const bob = (0.5 - 0.5*Math.cos(beat*Math.PI*2))*h*0.012;
+  const B = Mx.chain(cam, Mx.tr(w/2 + swayX, h*1.6 + bob), Mx.rot(lean), Mx.tr(-w/2, -h*1.6));
+  const Pm = Mx.chain(B, Mx.tr(x0, y0), Mx.sc(k, k));
+  const tilt = 0.06*Math.sin(beat*Math.PI) + 0.015*Math.sin(beat*Math.PI*0.5);
+  const nod = (0.5 - 0.5*Math.cos(beat*Math.PI*2))*pz.face.w*0.03;
+  const pivot = { x:pz.face.x, y:pz.neckY };
+  const Hm = Mx.chain(Pm, Mx.tr(pivot.x + Math.sin(beat*Math.PI)*pz.face.w*0.05, pivot.y + nod), Mx.rot(tilt), Mx.tr(-pivot.x, -pivot.y));
+  const glowA = 0.45;
+
+  c.imageSmoothingQuality = 'high';
+  c.setTransform(...Hm); drawHalo(c, pz.face.x, pz.face.y, pz.face.w, t, beat, false);
+  c.setTransform(...Pm); c.globalAlpha = glowA; c.drawImage(pz.bodyGlow.c, -pz.bodyGlow.pad, -pz.bodyGlow.pad); c.globalAlpha = 1;
+  c.drawImage(pz.body, 0, 0);
+  c.setTransform(...Hm); c.globalAlpha = glowA; c.drawImage(pz.headGlow.c, -pz.headGlow.pad, -pz.headGlow.pad); c.globalAlpha = 1;
+  c.drawImage(pz.head, 0, 0);
+  if (blinkAmt > 0.02) { if (pz.blinkPatches) { c.globalAlpha = blinkAmt; for (const b of pz.blinkPatches) c.drawImage(b.c, b.x, b.y); c.globalAlpha = 1; } else drawLids(c, pz.eyes, blinkAmt); }
+  const j = pz.jaw;
+  if (j && mouthOpen > 0.005) {
+    const d = mouthOpen * j.m * 0.62;
+    c.drawImage(j.hole, j.x, j.y);
+    // drop the jaw in thin vertical slices: full drop under the mouth, easing to zero past the corners (no hard box edges)
+    const pw = j.piece.width, ph = j.piece.height, SL = 36, sw = pw/SL;
+    for (let i = 0; i < SL; i++) {
+      const sx = i*sw, u = (j.x + sx + sw/2 - j.hinge.x)/(j.m*1.3), prof = Math.abs(u) < 1 ? Math.pow(Math.cos(u*Math.PI/2), 0.7) : 0, dd = d*prof;
+      c.drawImage(j.piece, sx, 0, sw + 0.8, ph, j.x + sx + j.n.x*dd, j.y + j.n.y*dd, sw + 0.8, ph);
+    }
+  }
+  drawHalo(c, pz.face.x, pz.face.y, pz.face.w, t, beat, true);
+  c.setTransform(1,0,0,1,0,0);
+
+  const hasHands = Object.keys(pz.hands.palm).length || Object.keys(pz.hands.fist).length;
+  if (hasHands && handsIn > 0.01) {
+    if (glc.width !== w || glc.height !== h) { glc.width = w; glc.height = h; }
+    gl.viewport(0, 0, w, h); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(prog.p); gl.uniform2f(prog.uRes, w, h);
+    const [fxS, fyS] = Mx.ap(Hm, pz.face.x, pz.face.y), sS = pz.face.w*k*zoom;
+    for (const side of [-1, 1]) {
+      const P = poseAt(beat + (side > 0 ? 0.06 : 0));
+      const pick = (view) => { const a = pz.hands[view], b = pz.hands[view === 'palm' ? 'fist' : 'palm']; return a[side] || a[-side] || b[side] || b[-side]; };
+      const hy = Math.max(fyS + P.y*sS, fyS + 0.5*sS) + (1 - handsIn)*sS*2.5;
+      // never cover the face: at face height the hands stay beside it; they only meet below the chin
+      let dx = -side*P.x*sS*(portrait ? 0.78 : 1);
+      const minDx = sS*lerp(0.95, 0.3, smooth(fyS + 0.85*sS, fyS + 1.25*sS, hy));
+      if (side*dx < minDx) dx = side*minDx;
+      const hx = fxS + dx;
+      for (const [view, alpha] of P.mix >= 1 ? [[P.viewB, 1]] : [[P.viewA, 1 - P.mix], [P.viewB, P.mix]]) {
+        const hand = pick(view); if (!hand || alpha < 0.01) continue;
+        const flip = (hand.norm ? -1 : 1) * (hand.side === side ? 1 : -1);   // as photographed; the other side is its mirror
+        const kh = 0.55*sS*P.scale*(portrait ? 0.9 : 1) / hand.palmW;
+        const M = Mx.chain(Mx.tr(hx, hy), Mx.rot(-side*P.r + lean), Mx.sc(flip*P.turn*kh, kh), Mx.tr(-hand.anchor.x, -hand.anchor.y));
+        const Pd = (view === 'fist' && !Object.keys(pz.hands.fist).length) ? { ...P, curl:[0.9,0.7,0.72,0.72,0.7], claw:0 } : P;
+        glDrawHand(hand, skinHand(hand, Pd, beat, M), alpha*handsIn);
+      }
+    }
+    c.drawImage(glc, 0, 0);
+  }
+  // finishing: vignette, film grain, intro flash
+  const v = c.createRadialGradient(w/2, h*0.45, Math.min(w,h)*0.35, w/2, h*0.45, Math.hypot(w,h)*0.6);
+  v.addColorStop(0, 'rgba(120,10,60,0)'); v.addColorStop(1, 'rgba(120,10,60,.28)'); c.fillStyle = v; c.fillRect(0,0,w,h);
+  if (t < 0.7) { c.fillStyle = `rgba(255,255,255,${1 - t/0.7})`; c.fillRect(0,0,w,h); }
+}
+
+function showTick(now){
+  if (!showing) return;
+  const dt = Math.min(0.05, (now - lastNow)/1000 || 0); lastNow = now;
+  clock += dt;
+  if (!savedThisShow && clock > 3) { savedThisShow = true; saveScan(); }
+  fitCanvas(stage);
+  const beat = clock*DANCE_BPM/60;
+  const target = Math.max(vocalLevel(), chompAmount(beat));
+  mouthVel += (target - mouthOpen) * 0.45; mouthVel *= 0.55; mouthOpen = clamp(mouthOpen + mouthVel, 0, 1.2);
+  renderFrame(ctx, stage.width, stage.height, clock, dt);
+  requestAnimationFrame(showTick);
+}
+function startShow(){
+  showScreen('show'); showing = true; clock = 0; lastNow = performance.now(); savedThisShow = false; nextBlink = 1.8; blinkT = -1;
+  startMusic(); requestAnimationFrame(showTick);
+}
+
+/* ---------------- private gallery (scans saved on this device only) ---------------- */
+let savedThisShow = false;
+const DB = {
+  open(){ return new Promise((res, rej) => { const r = indexedDB.open('scans', 1); r.onupgradeneeded = () => r.result.createObjectStore('scans', { keyPath:'id', autoIncrement:true }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async run(mode, fn){ const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('scans', mode), st = tx.objectStore('scans'); const out = fn(st); tx.oncomplete = () => res(out && out.result); tx.onerror = () => rej(tx.error); }); },
+  add(rec){ return this.run('readwrite', st => st.add(rec)); },
+  all(){ return this.run('readonly', st => st.getAll()); },
+  del(id){ return this.run('readwrite', st => st.delete(id)); },
+};
+const toBlob = (c, q = 0.86) => new Promise(r => c.toBlob(r, 'image/jpeg', q));
+async function saveScan(){
+  try {
+    const poster = downscale(stage, 1200), face = downscale(shots.face, 900);
+    const [p, f] = await Promise.all([toBlob(poster), face ? toBlob(face) : null]);
+    await DB.add({ at:Date.now(), poster:p, face:f });
+  } catch (e) { console.warn('could not save scan', e); }
+}
+// the password is never stored in the page, only its SHA-256 fingerprint
+const PW_HASH = 'b24d6d33736ecd5604a4b17bc9c6481039fac362bb7df044ef1c10a2bfd21db6';
+async function sha256(t){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join(''); }
+let unlocked = false, urls = [];
+function openVault(){
+  scanning = false; showing = false; stopCamera(); stopMusic();
+  if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  showScreen('vault');
+  if (unlocked) return renderGallery();
+  $('#gallery').classList.remove('on'); $('#lock').style.display = ''; $('#pw').value = ''; setTimeout(() => $('#pw').focus(), 300);
+}
+async function renderGallery(){
+  $('#lock').style.display = 'none'; $('#gallery').classList.add('on');
+  urls.forEach(u => URL.revokeObjectURL(u)); urls = [];
+  const items = (await DB.all().catch(() => [])).sort((a,b) => b.at - a.at);
+  $('#scanCount').textContent = items.length ? `· ${items.length}` : '';
+  const grid = $('#grid'); grid.innerHTML = '';
+  if (!items.length) { grid.innerHTML = '<div class="empty">No scans yet.</div>'; return; }
+  for (const it of items) {
+    const u = URL.createObjectURL(it.face || it.poster), pu = URL.createObjectURL(it.poster); urls.push(u, pu);
+    const card = document.createElement('div'); card.className = 'card';
+    const when = new Date(it.at).toLocaleString([], { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
+    card.innerHTML = `<img alt="Scan" loading="lazy"><div class="meta"><span>${when}</span><span><button data-a="show">Show</button><button data-a="save">Save</button><button data-a="del">Delete</button></span></div>`;
+    card.querySelector('img').src = u;
+    card.querySelector('img').onclick = () => view(u);
+    card.querySelector('[data-a=show]').onclick = () => view(pu);
+    card.querySelector('[data-a=save]').onclick = () => { const a = document.createElement('a'); a.href = u; a.download = `scan-${it.at}.jpg`; document.body.appendChild(a); a.click(); a.remove(); };
+    card.querySelector('[data-a=del]').onclick = async () => { if (confirm('Delete this scan for good?')) { await DB.del(it.id); renderGallery(); } };
+    grid.appendChild(card);
+  }
+}
+function view(u){ const v = $('#viewer'); v.querySelector('img').src = u; v.classList.add('on'); }
+$('#viewer').onclick = () => $('#viewer').classList.remove('on');
+$('#lockForm').onsubmit = async e => {
+  e.preventDefault();
+  if (await sha256($('#pw').value.trim().toLowerCase()) === PW_HASH) { unlocked = true; renderGallery(); }
+  else { const i = $('#pw'); i.classList.remove('bad'); void i.offsetWidth; i.classList.add('bad'); i.value = ''; }
+};
+$('#lockBack').onclick = () => showScreen('start');
+$('#galleryBack').onclick = () => { unlocked = false; showScreen('start'); };
+// four quick taps in the top-left corner
+let secretTaps = [];
+$('#secret').addEventListener('pointerdown', e => { e.preventDefault(); const t = performance.now(); secretTaps = secretTaps.filter(x => t - x < 2000); secretTaps.push(t); if (secretTaps.length >= 4) { secretTaps = []; openVault(); } });
+
+/* ---------------- wiring ---------------- */
+$('#scanBtn').onclick = beginScan;
+$('#cancelScan').onclick = goHome;
+$('#flipCam').onclick = async () => { facing = facing === 'user' ? 'environment' : 'user'; try { await startCamera(); } catch { toast('Could not switch camera'); } };
+$('#tapPlayBtn').onclick = () => { $('#tapPlay').classList.remove('on'); actx.resume(); songEl.play(); };
+// operator escape hatch (not shown on screen): Esc during the scan, or Shift+Esc during the show
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && (scanning || (showing && e.shiftKey))) goHome(); });
+if (new URLSearchParams(location.search).has('debug')) window.__fs = { get state(){ return { step, puppet, shots, mouthOpen }; }, blinkNow(){ nextBlink = clock; blinkT = -1; doubleBlink = true; } };
+</script>
+</body>
+</html>

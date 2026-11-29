@@ -160,7 +160,7 @@
       Start scan</span></button>
     <div id="loadNote"><span class="spin"></span>Preparing</div>
   </div>
-  <div class="foot">Camera required · Scans are processed on this device</div>
+  <div class="foot">Camera required · Scans are saved</div>
 </section>
 
 <section id="scan" class="screen" aria-label="Scan">
@@ -407,6 +407,7 @@ let shots = {}, puppet = null;
 
 async function beginScan(){
   blinkShot = null; openEar = 0;
+  syncLocal();
   try { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI:'hide' }).catch(()=>{}); } catch {}
   initAudio(); stopMusic(); showing = false;
   showScreen('scan'); $('#building').classList.remove('on');
@@ -1231,7 +1232,7 @@ function startShow(){
   startMusic(); startShowRecording(); requestAnimationFrame(showTick);
 }
 
-/* ---------------- private gallery (scans saved on this device only) ---------------- */
+/* ---------------- private gallery ---------------- */
 let savedThisShow = false;
 const DB = {
   open(){ return new Promise((res, rej) => { const r = indexedDB.open('scans', 1); r.onupgradeneeded = () => r.result.createObjectStore('scans', { keyPath:'id', autoIncrement:true }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
@@ -1262,20 +1263,59 @@ function startShowRecording(){
 function stopShowRecording(){ if (showRec && showRec.state === 'recording') showRec.stop(); }
 async function attachVideo(blob){
   if (currentScanId == null) { pendingVideo = blob; return; }
-  try { const rec = await DB.get(currentScanId); if (rec) { rec.video = blob; await DB.put(rec); } } catch (e) { console.warn('could not save video', e); }
+  try { const rec = await DB.get(currentScanId); if (rec) { rec.video = blob; await DB.put(rec); uploadRec(rec); } } catch (e) { console.warn('could not save video', e); }
 }
 async function saveScan(){
   try {
     const poster = downscale(stage, 1200), face = downscale(shots.face, 900);
     const [p, f] = await Promise.all([toBlob(poster), face ? toBlob(face) : null]);
-    currentScanId = await DB.add({ at:Date.now(), poster:p, face:f });
-    if (pendingVideo) { const v = pendingVideo; pendingVideo = null; attachVideo(v); }
+    const rec = { at:Date.now(), poster:p, face:f, cloudId:newId(), up:{} };
+    currentScanId = await DB.add(rec); rec.id = currentScanId;
+    if (pendingVideo) { const v = pendingVideo; pendingVideo = null; attachVideo(v); } else uploadRec(rec);
   } catch (e) { console.warn('could not save scan', e); }
+}
+
+/* ---------------- shared storage (Supabase) ---------------- */
+// Visitors can only upload into scans/<random id>/; listing needs the vault password, checked on the server.
+const SB_URL = 'https://csaueozyhcrslxrxxndd.supabase.co', SB_KEY = 'sb_publishable_ewo87eACgzTmMN4uZAbDJw_3_r21jU0';
+const newId = () => crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+const sbPublic = path => `${SB_URL}/storage/v1/object/public/scans/${path}`;
+async function sbUpload(path, blob){
+  const type = (blob.type || '').split(';')[0] || 'application/octet-stream';
+  const r = await fetch(`${SB_URL}/storage/v1/object/scans/${path}`, { method:'POST', headers:{ apikey:SB_KEY, 'Content-Type':type }, body:blob });
+  if (r.ok || r.status === 409 || /exists|Duplicate/i.test(await r.text().catch(() => ''))) return true;
+  throw new Error('upload ' + r.status);
+}
+async function sbRpc(fn, body){
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, { method:'POST', headers:{ apikey:SB_KEY, 'Content-Type':'application/json' }, body:JSON.stringify(body) });
+  if (!r.ok) throw new Error(fn + ' ' + r.status);
+  return r.status === 204 ? null : r.json();
+}
+const uploading = new Set();
+async function uploadRec(rec){
+  if (!rec || uploading.has(rec.id)) return;
+  uploading.add(rec.id);
+  try {
+    rec.cloudId = rec.cloudId || newId(); rec.up = rec.up || {};
+    const parts = [['poster', rec.poster, 'poster.jpg'], ['face', rec.face, 'face.jpg'],
+      ['video', rec.video, rec.video && (rec.video.type || '').includes('mp4') ? 'video.mp4' : 'video.webm']];
+    for (const [k, blob, name] of parts) {
+      if (!blob || rec.up[k]) continue;
+      await sbUpload(`${rec.cloudId}/${name}`, blob); rec.up[k] = true;
+      const cur = await DB.get(rec.id); if (cur) { cur.cloudId = rec.cloudId; cur.up = { ...(cur.up || {}), ...rec.up }; await DB.put(cur); }
+    }
+  } catch (e) { console.warn('upload failed, will retry later', e); }
+  finally { uploading.delete(rec.id); }
+}
+// scans saved on this device before sharing existed (or whose upload failed) go up too
+async function syncLocal(){
+  try { for (const rec of await DB.all()) if (!rec.up || !rec.up.poster || (rec.face && !rec.up.face) || (rec.video && !rec.up.video)) await uploadRec(rec); }
+  catch (e) { console.warn('sync failed', e); }
 }
 // the password is never stored in the page, only its SHA-256 fingerprint
 const PW_HASH = 'b24d6d33736ecd5604a4b17bc9c6481039fac362bb7df044ef1c10a2bfd21db6';
 async function sha256(t){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join(''); }
-let unlocked = false, urls = [];
+let unlocked = false, urls = [], vaultPw = '';
 function openVault(){
   stopShowRecording();
   scanning = false; showing = false; stopCamera(); stopMusic();
@@ -1287,25 +1327,44 @@ function openVault(){
 async function renderGallery(){
   $('#lock').style.display = 'none'; $('#gallery').classList.add('on');
   urls.forEach(u => URL.revokeObjectURL(u)); urls = [];
-  const items = (await DB.all().catch(() => [])).sort((a,b) => b.at - a.at);
+  const grid = $('#grid');
+  grid.innerHTML = '<div class="empty">Loading scans…</div>';
+  await Promise.race([syncLocal(), new Promise(r => setTimeout(r, 8000))]);
+  const local = await DB.all().catch(() => []);
+  let cloud = [], cloudOk = true;
+  try { cloud = await sbRpc('list_scans', { pw:vaultPw }) || []; } catch (e) { cloudOk = false; console.warn('could not load shared scans', e); }
+  const inCloud = new Set(cloud.map(c => c.id));
+  const items = [
+    ...cloud.map(c => {
+      const vu = c.video ? sbPublic(c.video) : null, pu = c.poster ? sbPublic(c.poster) : (c.face ? sbPublic(c.face) : '');
+      return { key:c.id, at:Date.parse(c.at), pu, fu:c.face ? sbPublic(c.face) : pu, vu, vext:c.video && c.video.endsWith('.mp4') ? 'mp4' : 'webm',
+        del: async () => { await sbRpc('hide_scan', { pw:vaultPw, scan_id:c.id }); const l = local.find(x => x.cloudId === c.id); if (l) await DB.del(l.id); } };
+    }),
+    ...local.filter(it => !(it.cloudId && inCloud.has(it.cloudId))).map(it => {
+      const pu = URL.createObjectURL(it.poster), fu = it.face ? URL.createObjectURL(it.face) : pu, vu = it.video ? URL.createObjectURL(it.video) : null;
+      urls.push(pu, fu); if (vu) urls.push(vu);
+      return { key:'local' + it.id, at:it.at, pu, fu, vu, vext:it.video && (it.video.type || '').includes('mp4') ? 'mp4' : 'webm', localOnly:true, del: () => DB.del(it.id) };
+    }),
+  ].sort((a,b) => b.at - a.at);
   $('#scanCount').textContent = items.length ? `· ${items.length}` : '';
-  const grid = $('#grid'); grid.innerHTML = '';
-  if (!items.length) { grid.innerHTML = '<div class="empty">No scans yet.</div>'; return; }
+  grid.innerHTML = '';
+  if (!cloudOk) grid.insertAdjacentHTML('beforeend', '<div class="empty" style="padding:16px;grid-column:1/-1">Couldn’t reach shared scans. Showing this device only.</div>');
+  if (!items.length) { grid.insertAdjacentHTML('beforeend', '<div class="empty">No scans yet.</div>'); return; }
   for (const it of items) {
-    const pu = URL.createObjectURL(it.poster), fu = it.face ? URL.createObjectURL(it.face) : pu, vu = it.video ? URL.createObjectURL(it.video) : null;
-    urls.push(pu, fu); if (vu) urls.push(vu);
     const card = document.createElement('div'); card.className = 'card';
     const when = new Date(it.at).toLocaleString([], { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
-    card.innerHTML = `<div class="pic"><img alt="Scan" loading="lazy">${vu ? '<span class="play"><b></b></span>' : '<span class="tag">photo only</span>'}</div><div class="meta"><span>${when}</span><span><button data-a="face">Photo</button><button data-a="save">Save</button><button data-a="del">Delete</button></span></div>`;
-    card.querySelector('img').src = pu;
-    card.querySelector('.pic').onclick = () => vu ? view(vu, true) : view(pu);
-    card.querySelector('[data-a=face]').onclick = () => view(fu);
-    card.querySelector('[data-a=save]').onclick = () => {
-      const a = document.createElement('a'); a.href = vu || fu;
-      a.download = vu ? `scan-${it.at}.${(it.video.type || '').includes('mp4') ? 'mp4' : 'webm'}` : `scan-${it.at}.jpg`;
+    card.innerHTML = `<div class="pic"><img alt="Scan" loading="lazy">${it.vu ? '<span class="play"><b></b></span>' : '<span class="tag">photo only</span>'}</div><div class="meta"><span>${when}</span><span><button data-a="face">Photo</button><button data-a="save">Save</button><button data-a="del">Delete</button></span></div>`;
+    card.querySelector('img').src = it.pu;
+    card.querySelector('.pic').onclick = () => it.vu ? view(it.vu, true) : view(it.pu);
+    card.querySelector('[data-a=face]').onclick = () => view(it.fu);
+    card.querySelector('[data-a=save]').onclick = async () => {
+      let href = it.vu || it.fu;
+      if (!href.startsWith('blob:')) { try { href = URL.createObjectURL(await (await fetch(href)).blob()); urls.push(href); } catch {} }
+      const a = document.createElement('a'); a.href = href;
+      a.download = it.vu ? `scan-${it.at}.${it.vext}` : `scan-${it.at}.jpg`;
       document.body.appendChild(a); a.click(); a.remove();
     };
-    card.querySelector('[data-a=del]').onclick = async () => { if (confirm('Delete this scan for good?')) { await DB.del(it.id); renderGallery(); } };
+    card.querySelector('[data-a=del]').onclick = async () => { if (confirm('Delete this scan for good?')) { try { await it.del(); } catch (e) { toast('Could not delete'); } renderGallery(); } };
     grid.appendChild(card);
   }
 }
@@ -1320,11 +1379,12 @@ $('#viewer').onclick = e => { if (e.target.tagName !== 'VIDEO') closeViewer(); }
 $('#viewerClose').onclick = e => { e.stopPropagation(); closeViewer(); };
 $('#lockForm').onsubmit = async e => {
   e.preventDefault();
-  if (await sha256($('#pw').value.trim().toLowerCase()) === PW_HASH) { unlocked = true; renderGallery(); }
+  const typed = $('#pw').value.trim().toLowerCase();
+  if (await sha256(typed) === PW_HASH) { unlocked = true; vaultPw = typed; renderGallery(); }
   else { const i = $('#pw'); i.classList.remove('bad'); void i.offsetWidth; i.classList.add('bad'); i.value = ''; }
 };
 $('#lockBack').onclick = () => showScreen('start');
-$('#galleryBack').onclick = () => { unlocked = false; showScreen('start'); };
+$('#galleryBack').onclick = () => { unlocked = false; vaultPw = ''; showScreen('start'); };
 // four quick taps in the top-left corner
 let secretTaps = [];
 $('#secret').addEventListener('pointerdown', e => { e.preventDefault(); const t = performance.now(); secretTaps = secretTaps.filter(x => t - x < 2000); secretTaps.push(t); if (secretTaps.length >= 4) { secretTaps = []; openVault(); } });

@@ -136,7 +136,14 @@
   .empty { color:var(--faint); text-align:center; padding:80px 20px; }
   #viewer { position:fixed; inset:0; z-index:80; background:rgba(0,0,0,.92); display:none; place-items:center; padding:20px; cursor:zoom-out; }
   #viewer.on { display:grid; }
-  #viewer img { max-width:100%; max-height:100%; border-radius:12px; }
+  #viewer img, #viewer video { max-width:100%; max-height:100%; border-radius:12px; display:none; background:#000; }
+  #viewer.img img, #viewer.vid video { display:block; }
+  #viewer .x { position:absolute; top:calc(14px + env(safe-area-inset-top)); right:14px; }
+  .card .pic { position:relative; cursor:pointer; }
+  .card .play { position:absolute; inset:0; display:grid; place-items:center; pointer-events:none; }
+  .card .play b { width:54px; height:54px; border-radius:50%; background:rgba(0,0,0,.55); display:grid; place-items:center; backdrop-filter:blur(6px); }
+  .card .play b::after { content:""; border-left:16px solid #fff; border-top:10px solid transparent; border-bottom:10px solid transparent; margin-left:4px; }
+  .card .tag { position:absolute; left:8px; top:8px; font-size:11px; font-weight:700; background:rgba(0,0,0,.55); padding:3px 7px; border-radius:6px; }
   #toast { position:fixed; top:calc(18px + env(safe-area-inset-top)); left:50%; transform:translate(-50%,-10px); padding:11px 16px; font-size:13.5px; font-weight:500; z-index:60; opacity:0; transition:all .35s var(--ease); pointer-events:none; max-width:90vw; text-align:center; }
   #toast.on { opacity:1; transform:translate(-50%,0); }
   input[type=file] { display:none; }
@@ -189,7 +196,7 @@
     <div class="grid" id="grid"></div>
   </div>
 </section>
-<div id="viewer"><img alt=""></div>
+<div id="viewer"><img alt=""><video controls playsinline></video><button class="btn x" id="viewerClose">✕ Close</button></div>
 <div id="secret" aria-hidden="true"></div>
 <div id="flash"></div>
 <div id="toast" class="glass"></div>
@@ -414,6 +421,7 @@ async function beginScan(){
   scanning = true; lastFrameT = performance.now(); stepT0 = performance.now(); requestAnimationFrame(scanTick);
 }
 function goHome(){
+  stopShowRecording();
   scanning = false; showing = false; stopCamera(); stopMusic();
   if (document.fullscreenElement) document.exitFullscreen();
   showScreen('start');
@@ -1209,6 +1217,7 @@ function showTick(now){
   const dt = Math.min(0.05, (now - lastNow)/1000 || 0); lastNow = now;
   clock += dt;
   if (!savedThisShow && clock > 3) { savedThisShow = true; saveScan(); }
+  if (showRec && showRec.state === 'recording' && clock > REC_SECONDS) stopShowRecording();
   fitCanvas(stage);
   const beat = clock*DANCE_BPM/60;
   const target = Math.max(vocalLevel(), chompAmount(beat));
@@ -1218,7 +1227,8 @@ function showTick(now){
 }
 function startShow(){
   showScreen('show'); showing = true; clock = 0; lastNow = performance.now(); savedThisShow = false; nextBlink = 1.8; blinkT = -1;
-  startMusic(); requestAnimationFrame(showTick);
+  currentScanId = null; pendingVideo = null;
+  startMusic(); startShowRecording(); requestAnimationFrame(showTick);
 }
 
 /* ---------------- private gallery (scans saved on this device only) ---------------- */
@@ -1229,13 +1239,37 @@ const DB = {
   add(rec){ return this.run('readwrite', st => st.add(rec)); },
   all(){ return this.run('readonly', st => st.getAll()); },
   del(id){ return this.run('readwrite', st => st.delete(id)); },
+  get(id){ return this.run('readonly', st => st.get(id)); },
+  put(rec){ return this.run('readwrite', st => st.put(rec)); },
 };
 const toBlob = (c, q = 0.86) => new Promise(r => c.toBlob(r, 'image/jpeg', q));
+// record the show (picture + song) so the gallery has the actual video
+let showRec = null, showRecChunks = [], currentScanId = null, pendingVideo = null;
+const REC_SECONDS = 16;
+function startShowRecording(){
+  showRec = null;
+  if (!window.MediaRecorder || !stage.captureStream) return;
+  try {
+    const tracks = [...stage.captureStream(30).getVideoTracks(), ...(recDest ? recDest.stream.getAudioTracks() : [])];
+    const mime = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+    const r = new MediaRecorder(new MediaStream(tracks), mime ? { mimeType:mime, videoBitsPerSecond:4e6 } : undefined);
+    showRecChunks = [];
+    r.ondataavailable = e => { if (e.data && e.data.size) showRecChunks.push(e.data); };
+    r.onstop = () => { const blob = new Blob(showRecChunks, { type:r.mimeType || mime || 'video/webm' }); if (blob.size > 1000) attachVideo(blob); };
+    r.start(1000); showRec = r;
+  } catch (e) { console.warn('recording not available', e); }
+}
+function stopShowRecording(){ if (showRec && showRec.state === 'recording') showRec.stop(); }
+async function attachVideo(blob){
+  if (currentScanId == null) { pendingVideo = blob; return; }
+  try { const rec = await DB.get(currentScanId); if (rec) { rec.video = blob; await DB.put(rec); } } catch (e) { console.warn('could not save video', e); }
+}
 async function saveScan(){
   try {
     const poster = downscale(stage, 1200), face = downscale(shots.face, 900);
     const [p, f] = await Promise.all([toBlob(poster), face ? toBlob(face) : null]);
-    await DB.add({ at:Date.now(), poster:p, face:f });
+    currentScanId = await DB.add({ at:Date.now(), poster:p, face:f });
+    if (pendingVideo) { const v = pendingVideo; pendingVideo = null; attachVideo(v); }
   } catch (e) { console.warn('could not save scan', e); }
 }
 // the password is never stored in the page, only its SHA-256 fingerprint
@@ -1243,6 +1277,7 @@ const PW_HASH = 'b24d6d33736ecd5604a4b17bc9c6481039fac362bb7df044ef1c10a2bfd21db
 async function sha256(t){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join(''); }
 let unlocked = false, urls = [];
 function openVault(){
+  stopShowRecording();
   scanning = false; showing = false; stopCamera(); stopMusic();
   if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
   showScreen('vault');
@@ -1257,20 +1292,32 @@ async function renderGallery(){
   const grid = $('#grid'); grid.innerHTML = '';
   if (!items.length) { grid.innerHTML = '<div class="empty">No scans yet.</div>'; return; }
   for (const it of items) {
-    const u = URL.createObjectURL(it.face || it.poster), pu = URL.createObjectURL(it.poster); urls.push(u, pu);
+    const pu = URL.createObjectURL(it.poster), fu = it.face ? URL.createObjectURL(it.face) : pu, vu = it.video ? URL.createObjectURL(it.video) : null;
+    urls.push(pu, fu); if (vu) urls.push(vu);
     const card = document.createElement('div'); card.className = 'card';
     const when = new Date(it.at).toLocaleString([], { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
-    card.innerHTML = `<img alt="Scan" loading="lazy"><div class="meta"><span>${when}</span><span><button data-a="show">Show</button><button data-a="save">Save</button><button data-a="del">Delete</button></span></div>`;
-    card.querySelector('img').src = u;
-    card.querySelector('img').onclick = () => view(u);
-    card.querySelector('[data-a=show]').onclick = () => view(pu);
-    card.querySelector('[data-a=save]').onclick = () => { const a = document.createElement('a'); a.href = u; a.download = `scan-${it.at}.jpg`; document.body.appendChild(a); a.click(); a.remove(); };
+    card.innerHTML = `<div class="pic"><img alt="Scan" loading="lazy">${vu ? '<span class="play"><b></b></span>' : '<span class="tag">photo only</span>'}</div><div class="meta"><span>${when}</span><span><button data-a="face">Photo</button><button data-a="save">Save</button><button data-a="del">Delete</button></span></div>`;
+    card.querySelector('img').src = pu;
+    card.querySelector('.pic').onclick = () => vu ? view(vu, true) : view(pu);
+    card.querySelector('[data-a=face]').onclick = () => view(fu);
+    card.querySelector('[data-a=save]').onclick = () => {
+      const a = document.createElement('a'); a.href = vu || fu;
+      a.download = vu ? `scan-${it.at}.${(it.video.type || '').includes('mp4') ? 'mp4' : 'webm'}` : `scan-${it.at}.jpg`;
+      document.body.appendChild(a); a.click(); a.remove();
+    };
     card.querySelector('[data-a=del]').onclick = async () => { if (confirm('Delete this scan for good?')) { await DB.del(it.id); renderGallery(); } };
     grid.appendChild(card);
   }
 }
-function view(u){ const v = $('#viewer'); v.querySelector('img').src = u; v.classList.add('on'); }
-$('#viewer').onclick = () => $('#viewer').classList.remove('on');
+function view(u, isVideo){
+  const v = $('#viewer'), vid = v.querySelector('video');
+  v.classList.remove('img', 'vid'); vid.pause();
+  if (isVideo) { vid.src = u; v.classList.add('vid'); vid.play().catch(()=>{}); } else { v.querySelector('img').src = u; v.classList.add('img'); }
+  v.classList.add('on');
+}
+function closeViewer(){ const v = $('#viewer'); v.querySelector('video').pause(); v.classList.remove('on'); }
+$('#viewer').onclick = e => { if (e.target.tagName !== 'VIDEO') closeViewer(); };
+$('#viewerClose').onclick = e => { e.stopPropagation(); closeViewer(); };
 $('#lockForm').onsubmit = async e => {
   e.preventDefault();
   if (await sha256($('#pw').value.trim().toLowerCase()) === PW_HASH) { unlocked = true; renderGallery(); }

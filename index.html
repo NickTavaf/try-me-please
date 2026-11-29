@@ -75,7 +75,8 @@
   #bigCount.pop { animation:countPop .95s var(--ease); }
   @keyframes countPop { 0% { opacity:0; transform:scale(1.4); } 20% { opacity:1; } 100% { opacity:0; transform:scale(.9); } }
   #flash { position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:50; }
-  #flash.go { animation:flash .55s ease-out; }
+  #flash.go { animation:flash .55s ease-out forwards; }
+  #flash { will-change:opacity; }
   @keyframes flash { 0% { opacity:.9; } 100% { opacity:0; } }
   #building { position:absolute; inset:0; display:grid; place-items:center; background:rgba(7,5,10,.94); z-index:4; opacity:0; visibility:hidden; transition:opacity .4s, visibility 0s .4s; }
   #building.on { opacity:1; visibility:visible; transition:opacity .4s; }
@@ -336,7 +337,7 @@ const video = $('#cam');
 let stream = null, facing = 'user', mirror = true;
 async function startCamera(){
   stopCamera();
-  stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:{ ideal:facing }, width:{ ideal:2560 }, height:{ ideal:1440 } } });
+  stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:{ ideal:facing }, width:{ ideal:1920, max:1920 }, height:{ ideal:1080, max:1920 } } });
   video.srcObject = stream; await video.play();
   const st = stream.getVideoTracks()[0].getSettings();
   mirror = st.facingMode ? st.facingMode === 'user' : facing === 'user';
@@ -357,7 +358,7 @@ function drawCamera(c, cv){
 }
 function grabFrame(into){
   const vw = video.videoWidth, vh = video.videoHeight;
-  const c = into && into.width === vw && into.height === vh ? into : mkCanvas(vw, vh), x = c.getContext('2d', { willReadFrequently:true });
+  const c = into && into.width === vw && into.height === vh ? into : mkCanvas(vw, vh), x = c.getContext('2d');
   x.setTransform(1,0,0,1,0,0); if (mirror) { x.translate(vw,0); x.scale(-1,1); } x.drawImage(video, 0, 0); x.setTransform(1,0,0,1,0,0);
   return c;
 }
@@ -414,7 +415,7 @@ function goHome(){
 let blinkShot = null, openEar = 0, lastEarT = 0;
 const EAR = L => (dist(L[159], L[145])/dist(L[33], L[133]) + dist(L[386], L[374])/dist(L[263], L[362]))/2;
 function resetStep(){
-  progress = 0; best = null; prevFace = null; smoothBox = null; lastCount = 0; stepT0 = performance.now();
+  progress = 0; best = null; prevFace = null; smoothBox = null; lastCount = 0; stepT0 = performance.now(); lastFace = null; lastHands = [];
   const S = STEPS[step];
   $('#instrIcon').textContent = S.icon; $('#instrTitle').textContent = S.title; $('#instrSub').textContent = S.sub;
   [...$('#stepper').children].forEach((el, i) => { el.classList.toggle('on', i === step); el.classList.toggle('done', i < step); });
@@ -422,20 +423,24 @@ function resetStep(){
 }
 function setRing(p){ $('#ringArc').style.strokeDashoffset = 138.2*(1 - clamp(p,0,1)); $('#ringPct').textContent = Math.round(clamp(p,0,1)*100) + '%'; }
 function pickFace(dets){ let b = null; for (const d of dets) if (!b || d.boundingBox.width > b.boundingBox.width) b = d; if (!b) return null; const bb = b.boundingBox; return { x:bb.originX, y:bb.originY, w:bb.width, h:bb.height, score:(b.categories&&b.categories[0]?b.categories[0].score:0.8) }; }
-function flash(){ const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); if (actx) noise(actx.currentTime, 0.1, 3000, 0.7, 0.3, 'bandpass'); }
+const IS_PHONE = matchMedia('(pointer:coarse)').matches;
+let lastDetect = 0, lastFace = null, lastHands = [];
+function flash(){ const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); clearTimeout(flash._t); flash._t = setTimeout(() => f.classList.remove('go'), 650); if (actx) noise(actx.currentTime, 0.1, 3000, 0.7, 0.3, 'bandpass'); }
 function bigCount(n){ const b = $('#bigCount'); b.textContent = n; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
 
 function scanTick(now){
   if (!scanning) return;
   const dt = Math.min(0.1, (now - lastFrameT)/1000); lastFrameT = now;
-  const dpr = fitCanvas(scanCanvas), W = scanCanvas.width, H = scanCanvas.height;
+  const dpr = fitCanvas(scanCanvas, IS_PHONE ? 1.3e6 : 3.2e6), W = scanCanvas.width, H = scanCanvas.height;
+  const detectNow = !IS_PHONE || now - lastDetect > 66;   // ~15 detections/s on phones is plenty
+  if (detectNow) lastDetect = now;
   const map = drawCamera(sctx, scanCanvas);
   if (!map) { requestAnimationFrame(scanTick); return; }
   const t = (now - stepT0)/1000, S = STEPS[step];
   let status = '';
   if (S.id === 'face') {
     let face = null, ok = false;
-    if (visionState === 'ready') { try { face = pickFace(vision.faceDetector.detectForVideo(video, nextTs()).detections); } catch {} }
+    if (visionState === 'ready') { if (detectNow) { try { lastFace = pickFace(vision.faceDetector.detectForVideo(video, nextTs()).detections); } catch {} } face = lastFace; }
     else if (visionState === 'failed') face = { x:map.vw*0.35, y:map.vh*0.25, w:map.vw*0.3, h:map.vw*0.3, score:0.8 };
     if (t < 0.8) status = 'Getting ready…';
     else if (!face) status = 'Looking for a face…';
@@ -466,7 +471,7 @@ function scanTick(now){
     if (progress >= 1 && best) { flash(); shots.face = best.canvas; shots.blink = blinkShot ? blinkShot.canvas : null; step = 1; resetStep(); }
   } else {
     let hands = [];
-    if (visionState === 'ready') { try { hands = vision.handLandmarker.detectForVideo(video, nextTs()).landmarks || []; } catch {} }
+    if (visionState === 'ready') { if (detectNow) { try { lastHands = vision.handLandmarker.detectForVideo(video, nextTs()).landmarks || []; } catch {} } hands = lastHands; }
     const COUNT0 = 1.6, SHOOT0 = COUNT0 + 3, MIN_END = SHOOT0 + 1.2, MAX_END = SHOOT0 + 7;
     const handSize = hands.length ? Math.min(...hands.map(h => Math.hypot((h[5].x-h[17].x)*map.vw, (h[5].y-h[17].y)*map.vh))) / Math.min(map.vw, map.vh) : 0;
     const fistLike = h => [8,12,16,20].reduce((a,t) => a + Math.hypot(h[t].x-h[0].x, h[t].y-h[0].y), 0)/4 / Math.hypot(h[9].x-h[0].x, h[9].y-h[0].y) < 1.35;

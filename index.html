@@ -405,6 +405,12 @@ async function beginScan(){
   showScreen('scan'); $('#building').classList.remove('on');
   shots = {}; puppet = null; step = 0; resetStep();
   try { await startCamera(); } catch { return cameraError(); }
+  // first: give them time to put the phone down so both hands are free
+  prepLen = IS_PHONE ? 7000 : 4000; prepUntil = performance.now() + prepLen;
+  $('#instrIcon').textContent = IS_PHONE ? '📱' : '🪑';
+  $('#instrTitle').textContent = IS_PHONE ? 'Place your phone down' : 'Get in position';
+  $('#instrSub').textContent = IS_PHONE ? 'Prop it up facing you and step back a little. You\'ll need both hands free.' : 'Sit back so your face and shoulders are in view. You\'ll need both hands free.';
+  [...$('#stepper').children].forEach(el => el.classList.remove('on', 'done'));
   scanning = true; lastFrameT = performance.now(); stepT0 = performance.now(); requestAnimationFrame(scanTick);
 }
 function goHome(){
@@ -424,6 +430,7 @@ function resetStep(){
 function setRing(p){ $('#ringArc').style.strokeDashoffset = 138.2*(1 - clamp(p,0,1)); $('#ringPct').textContent = Math.round(clamp(p,0,1)*100) + '%'; }
 function pickFace(dets){ let b = null; for (const d of dets) if (!b || d.boundingBox.width > b.boundingBox.width) b = d; if (!b) return null; const bb = b.boundingBox; return { x:bb.originX, y:bb.originY, w:bb.width, h:bb.height, score:(b.categories&&b.categories[0]?b.categories[0].score:0.8) }; }
 const IS_PHONE = matchMedia('(pointer:coarse)').matches;
+let prepUntil = 0, prepLen = 0;
 let lastDetect = 0, lastFace = null, lastHands = [];
 function flash(){ const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); clearTimeout(flash._t); flash._t = setTimeout(() => f.classList.remove('go'), 650); if (actx) noise(actx.currentTime, 0.1, 3000, 0.7, 0.3, 'bandpass'); }
 function bigCount(n){ const b = $('#bigCount'); b.textContent = n; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
@@ -436,6 +443,16 @@ function scanTick(now){
   if (detectNow) lastDetect = now;
   const map = drawCamera(sctx, scanCanvas);
   if (!map) { requestAnimationFrame(scanTick); return; }
+  if (prepUntil) {
+    if (now < prepUntil) {
+      const left = Math.ceil((prepUntil - now)/1000);
+      sctx.fillStyle = 'rgba(8,5,12,.35)'; sctx.fillRect(0, 0, W, H);
+      setRing(1 - (prepUntil - now)/prepLen); $('#ringPct').textContent = left;
+      $('#scanStatus').textContent = `Starting in ${left}…`;
+      requestAnimationFrame(scanTick); return;
+    }
+    prepUntil = 0; resetStep();
+  }
   const t = (now - stepT0)/1000, S = STEPS[step];
   let status = '';
   if (S.id === 'face') {
